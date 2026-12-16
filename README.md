@@ -47,6 +47,7 @@ und nicht Teil der ausgelieferten Webseite.
 
 ## Entscheidungen
 
+- **GiroCode:** Jede Rechnung mit Zahlbetrag trägt einen QR-Code nach EPC069-12 mit Empfänger, IBAN, Betrag und Rechnungsnummer.
 - **Excel-Import:** Fehlerhafte Rechnungen werden mit Blatt und Zeile gemeldet und ausgelassen, gültige trotzdem erzeugt.
   Fehlt die Anschrift, gilt die eines gleichnamigen Kunden aus einer früheren Zeile.
 - **Zahleneingabe** ist deutsch: „1.250“ sind eintausendzweihundertfünfzig, „85.5“ gilt als 85,50.

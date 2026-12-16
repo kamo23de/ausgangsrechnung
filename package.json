@@ -17,12 +17,14 @@
     "@expo-google-fonts/source-sans-3": "^0.4.2",
     "fflate": "^0.8.4",
     "preact": "^11.3.0",
-    "read-excel-file": "^9.3.29"
+    "read-excel-file": "^9.3.29",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@stafyniaksacha/facturx": "^0.6.1",
     "@types/node": "^26.6.12",
     "@typfolio/verapdf-wasm": "^0.1.0",
+    "jsqr": "^1.4.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",

@@ -4,6 +4,8 @@ import {
   dateiname, erzeugeRechnung, erzeugeXml, gesamtbetrag, positionsbetrag, pruefeRechnung,
   RechnungUngueltig, ZeichenFehlt, type Rechnung,
 } from "../src/kern/index.ts";
+import jsQR from "jsqr";
+import { girocodeInhalt, girocodeRaster } from "../src/kern/girocode.ts";
 import { istDatum, istIban } from "../src/kern/pruefung.ts";
 import { schriften } from "../scripts/schriften.ts";
 
@@ -65,5 +67,34 @@ describe("Erzeugung", () => {
   });
   it("bildet sichere Dateinamen", () => {
     expect(dateiname(rechnung({ nummer: "2026/07 ä" }))).toBe("Rechnung_2026-07-ä.pdf");
+  });
+});
+
+describe("GiroCode", () => {
+  it("enthält die Überweisungsdaten nach EPC069-12", () => {
+    const r = rechnung();
+    r.verkaeufer.bic = "cobadeffxxx";
+    expect(girocodeInhalt(r)!.split("\n")).toEqual([
+      "BCD", "002", "1", "SCT", "COBADEFFXXX", "Alex Beispiel", "DE89370400440532013000", "EUR2432.10", "", "", "2026-001",
+    ]);
+  });
+  it("entfällt ohne Zahlbetrag und bei überlangem Inhalt", () => {
+    expect(girocodeInhalt(rechnung({ positionen: [pos(1, 0)] }))).toBeUndefined();
+    const r = rechnung({ nummer: "ü".repeat(140) });
+    r.verkaeufer.name = "ü".repeat(70);
+    expect(girocodeInhalt(r)).toBeUndefined();
+  });
+  it("ist für einen fremden Leser lesbar, auch mit Umlauten", () => {
+    const r = rechnung();
+    r.verkaeufer.name = "Jürgen Größe & Söhne";
+    const raster = girocodeRaster(girocodeInhalt(r)!);
+    const [rand, punkt] = [4, 4];
+    const breite = (raster.length + 2 * rand) * punkt;
+    const bild = new Uint8ClampedArray(breite * breite * 4).fill(255);
+    for (let y = 0; y < breite; y++)
+      for (let x = 0; x < breite; x++)
+        if (raster[Math.floor(y / punkt) - rand]?.[Math.floor(x / punkt) - rand]) bild.fill(0, (y * breite + x) * 4, (y * breite + x) * 4 + 3);
+    const gelesen = jsQR(bild, breite, breite)!;
+    expect(new TextDecoder().decode(new Uint8Array(gelesen.binaryData))).toBe(girocodeInhalt(r));
   });
 });

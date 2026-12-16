@@ -1,5 +1,6 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "@cantoo/pdf-lib";
 import fontkit from "@cantoo/fontkit";
+import { girocodeInhalt, girocodeRaster } from "./girocode.ts";
 import { HINWEIS_KLEINUNTERNEHMER, type Rechnung } from "./modell.ts";
 import { formatDatum, formatEuro, formatLeistung, formatMenge, gesamtbetrag, positionsbetrag } from "./berechnung.ts";
 
@@ -106,6 +107,15 @@ class Blatt {
     }
   }
 
+  /** Zeichnet einen QR-Code als eine einzige Vektorfläche, damit zwischen den Punkten keine Haarlinien entstehen. */
+  qrCode(raster: boolean[][], x: number, oben: number, kante: number): void {
+    const punkt = kante / raster.length;
+    const pfad = raster
+      .flatMap((zeile, j) => zeile.map((dunkel, i) => (dunkel ? `M${i} ${j}h1v1h-1z` : "")))
+      .join("");
+    this.seite.drawSvgPath(pfad, { x, y: oben, scale: punkt, color: rgb(0, 0, 0), borderWidth: 0 });
+  }
+
   /** Beginnt eine neue Seite, wenn die Höhe nicht mehr passt. */
   platz(hoehe: number): boolean {
     if (this.y - hoehe >= UNTEN) return false;
@@ -141,6 +151,7 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
     await pdf.embedFont(schriften.fett, { subset: true }),
   );
   const { verkaeufer: v, kunde: k } = r;
+  const iban = v.iban.replace(/\s/g, "").toUpperCase().replace(/(.{4})(?=.)/g, "$1 ");
   const rahmen = r.rahmen ?? {};
   const ortszeile = (a: { plz: string; ort: string; land: string }) =>
     `${a.plz} ${a.ort}${a.land === "DE" ? "" : ` (${a.land})`}`;
@@ -214,7 +225,8 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
   });
 
   // Summe, Steuerhinweis und Zahlung bleiben zusammen
-  b.platz(125);
+  const girocode = girocodeInhalt(r);
+  b.platz(girocode ? 225 : 125);
   b.y -= 6;
   b.text("Gesamtbetrag", SPALTE.preis, b.y, { groesse: 12, fett: true, rechts: true });
   b.text(formatEuro(gesamtbetrag(r)), SPALTE.betrag, b.y, { groesse: 12, fett: true, rechts: true });
@@ -222,8 +234,32 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
   b.absatz(HINWEIS_KLEINUNTERNEHMER);
   if (gesamtbetrag(r) > 0) {
     b.y -= 8;
-    b.absatz(`Bitte überweisen Sie den Betrag bis zum ${formatDatum(r.faelligAm)} auf das unten genannte Konto.`);
-    b.absatz(`Verwendungszweck: ${r.nummer}`);
+    b.absatz(`Bitte überweisen Sie den Betrag bis zum ${formatDatum(r.faelligAm)} auf dieses Konto:`);
+    b.y -= 8;
+    const kante = 30 * MM;
+    const oben = b.y + 8;
+    if (girocode) b.qrCode(girocodeRaster(girocode), LINKS, oben, kante);
+    // Rechts vom Code bleibt der vorgeschriebene helle Rand von vier Punkten frei.
+    const x = girocode ? LINKS + kante + 7 * MM : LINKS;
+    for (const [name, wert] of [
+      ["Empfänger", v.name],
+      ["IBAN", iban],
+      ["BIC", v.bic],
+      ["Betrag", formatEuro(gesamtbetrag(r))],
+      ["Verwendungszweck", r.nummer],
+    ] as const) {
+      if (!wert) continue;
+      b.text(name, x, b.y, { groesse: 9, farbe: GRAU });
+      for (const teil of b.umbruch(wert, RECHTS - x - 34 * MM)) {
+        b.text(teil, x + 34 * MM, b.y);
+        b.y -= 14;
+      }
+    }
+    if (girocode) {
+      const unten = Math.min(b.y, oben - kante + 1);
+      b.text("GiroCode: mit der Banking-App scannen", x, unten, { groesse: 8, farbe: GRAU });
+      b.y = unten - 15;
+    }
   }
   if (rahmen.freitext) {
     b.y -= 8;
@@ -231,7 +267,6 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
   }
 
   // Fußzeile auf jeder Seite
-  const iban = v.iban.replace(/\s/g, "").toUpperCase().replace(/(.{4})(?=.)/g, "$1 ");
   const spalten = [
     [v.name, v.strasse, ortszeile(v)],
     [v.bank, `IBAN ${iban}`, v.bic && `BIC ${v.bic}`],
