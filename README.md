@@ -7,7 +7,7 @@ Die Anwendung läuft vollständig im Browser; Rechnungsdaten verlassen den Rechn
 
 - [x] **Etappe 1:** Rechnungskern (Modell, Prüfung, XML, PDF/A-3)
 - [x] **Etappe 2:** Webformular mit Vorschau und Download
-- [ ] **Etappe 3:** Excel-Import mit ZIP-Ausgabe
+- [x] **Etappe 3:** Excel-Import mit ZIP-Ausgabe
 - [ ] **Etappe 4:** Kundenliste, fortlaufende Nummern, Datensicherung
 - [ ] **Etappe 5:** optional XRechnung, Storno und Korrektur
 
@@ -21,12 +21,15 @@ Benötigt Node.js ab Version 24.
 | `npm run dev` | Webseite lokal starten |
 | `npm test` | alle Tests, inklusive Konformitätsprüfung |
 | `npm run beispiel` | `beispiele/workshop.json` nach `ausgabe/` erzeugen und prüfen |
+| `npm run vorlage` | `public/Rechnungsvorlage.xlsx` neu erzeugen, nötig nach Änderungen an `src/import/spalten.ts` |
 | `npm run build` | fertige Webseite nach `dist/` bauen |
 
 ## Aufbau
 
 `src/kern/` enthält die gesamte Fachlogik ohne Bezug zur Oberfläche. Formular und Excel-Import nutzen beide `erzeugeRechnung()`.
 `src/formular/` enthält die Oberfläche (Preact). `entwurf.ts` übersetzt die eingetippten Werte in eine Rechnung.
+
+`src/import/` liest die Excel-Datei. Die Spalten stehen in `spalten.ts`, daraus entsteht auch die Vorlage.
 
 Eigene Daten und der aktuelle Entwurf liegen im `localStorage` des Browsers. Sie sind an Browser und Adresse gebunden und
 gehen verloren, wenn die Websitedaten gelöscht werden.
@@ -37,10 +40,12 @@ und nicht Teil der ausgelieferten Webseite.
 
 ## Entscheidungen
 
+- **Excel-Import:** Fehlerhafte Rechnungen werden mit Blatt und Zeile gemeldet und ausgelassen, gültige trotzdem erzeugt.
+  Fehlt die Anschrift, gilt die eines gleichnamigen Kunden aus einer früheren Zeile.
 - **Zahleneingabe** ist deutsch: „1.250“ sind eintausendzweihundertfünfzig, „85.5“ gilt als 85,50.
 - **Beträge** werden in ganzen Cent gerechnet, jede Position wird kaufmännisch gerundet.
 - **Steuer:** Kategorie „E“ mit 0 % und Hinweis auf § 19 UStG.
 - **Verkäuferkennung (BT-29):** Ohne USt-IdNr. steht hier die Steuernummer, weil Regel BR-CO-26 eine Kennung verlangt.
 - **Workshop-Titel, Ort und Angebotsnummer** stehen im XML als Bemerkung (BT-22); die Norm hat dafür keine passenden Felder.
 
-Echte Rechnungsdaten gehören nicht ins Repository; `*.xlsx`, `*.pdf` und `daten/` sind ausgeschlossen.
+Echte Rechnungsdaten gehören nicht ins Repository; `*.xlsx` (außer der Vorlage), `*.pdf` und `daten/` sind ausgeschlossen.

@@ -1,0 +1,185 @@
+import { EINHEITEN, type Einheit, type Rechnung } from "../kern/modell.ts";
+import { pruefeRechnung } from "../kern/pruefung.ts";
+import { leererEntwurf, zuRechnung, type Entwurf, type Stammdaten } from "../formular/entwurf.ts";
+import { LAENDER } from "../formular/laender.ts";
+import { BEISPIEL_NUMMER, BLATT_POSITIONEN, BLATT_RECHNUNGEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte } from "./spalten.ts";
+
+export type Zellwert = string | number | boolean | Date | null | undefined;
+export interface Blatt {
+  sheet: string;
+  data: Zellwert[][];
+}
+
+export interface Importfehler {
+  /** Fundstelle, z. B. "Positionen, Zeile 7" */
+  ort: string;
+  meldung: string;
+}
+
+export interface ImportierteRechnung {
+  zeile: number;
+  rechnung: Rechnung;
+  fehler: Importfehler[];
+}
+
+export interface Importergebnis {
+  rechnungen: ImportierteRechnung[];
+  /** Fehler, die keiner Rechnung zuzuordnen sind */
+  allgemein: Importfehler[];
+  /** Kein Fehler, aber vermutlich ein Versehen, z. B. unbekannte Spalten */
+  hinweise: string[];
+}
+
+const normiere = (s: string) => s.toLowerCase().replace(/[*\s.-]/g, "");
+
+/** Zellinhalt als Text in der Schreibweise, die auch das Formular versteht (Dezimalkomma, ISO-Datum). */
+function alsText(wert: Zellwert): string {
+  if (wert === null || wert === undefined) return "";
+  if (wert instanceof Date) return wert.toISOString().slice(0, 10);
+  // Excel speichert z. B. 0,1 + 0,2 als 0,30000000000000004
+  if (typeof wert === "number") return String(Number(wert.toFixed(6))).replace(".", ",");
+  return String(wert).trim();
+}
+
+/** Nimmt echte Datumszellen und als Text geschriebene Daten wie "16.3.2026". Unlesbares bleibt stehen und fällt in der Prüfung auf. */
+function alsDatum(wert: Zellwert): string {
+  const text = alsText(wert);
+  const teile = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(text);
+  return teile ? `${teile[3]}-${teile[2]!.padStart(2, "0")}-${teile[1]!.padStart(2, "0")}` : text;
+}
+
+const WEITERE_EINHEITEN: Record<string, Einheit> = {
+  stk: "Stück", stücke: "Stück", pauschal: "Pauschale", pauschalen: "Pauschale", stunden: "Stunde", std: "Stunde", h: "Stunde",
+  tage: "Tag", monate: "Monat", km: "Kilometer",
+};
+function alsEinheit(wert: Zellwert): Einheit {
+  const text = alsText(wert);
+  const gleich = Object.keys(EINHEITEN).find((e) => normiere(e) === normiere(text));
+  return (gleich ?? WEITERE_EINHEITEN[normiere(text)] ?? text) as Einheit;
+}
+
+function alsLand(wert: Zellwert): string {
+  const text = alsText(wert);
+  if (!text) return "DE";
+  return LAENDER.find(([code, name]) => normiere(name) === normiere(text) || code === text.toUpperCase())?.[0] ?? text;
+}
+
+type Zeile<S> = { nr: number; werte: Record<keyof S, Zellwert> };
+
+/** Liest ein Blatt anhand seiner Überschriften. Leere Zeilen und Beispielzeilen entfallen. */
+function liesBlatt<S extends Record<string, Spalte>>(
+  blaetter: Blatt[], name: string, spalten: S, ergebnis: Importergebnis,
+): Zeile<S>[] | undefined {
+  const blatt = blaetter.find((b) => normiere(b.sheet) === normiere(name));
+  if (!blatt) {
+    ergebnis.allgemein.push({ ort: "Datei", meldung: `Das Blatt „${name}“ fehlt. Bitte die Vorlage verwenden.` });
+    return undefined;
+  }
+  const kopf = blatt.data.slice(0, 10).findIndex((z) => z.some((w) => normiere(alsText(w)) === normiere(spalten.nummer!.titel)));
+  if (kopf < 0) {
+    ergebnis.allgemein.push({ ort: name, meldung: "Die Überschrift „Rechnungsnummer“ fehlt." });
+    return undefined;
+  }
+  const titel = blatt.data[kopf]!.map((w) => normiere(alsText(w)));
+  const index = Object.entries(spalten).map(([k, s]) => [k, titel.indexOf(normiere(s.titel))] as const);
+
+  const fehlend = index.filter(([k, i]) => i < 0 && spalten[k]!.pflicht).map(([k]) => `„${spalten[k]!.titel}“`);
+  if (fehlend.length) {
+    ergebnis.allgemein.push({ ort: name, meldung: `Diese Spalten fehlen: ${fehlend.join(", ")}.` });
+    return undefined;
+  }
+  const bekannt = new Set(Object.values(spalten).map((s) => normiere(s.titel)));
+  const fremd = blatt.data[kopf]!.map(alsText).filter((t) => t && !bekannt.has(normiere(t)));
+  if (fremd.length) ergebnis.hinweise.push(`Blatt „${name}“: Diese Spalten kennt der Import nicht: ${fremd.map((f) => `„${f}“`).join(", ")}.`);
+
+  // Formelspalten zählen nicht als Inhalt, sonst wären vorbereitete leere Zeilen nicht leer.
+  const inhalt = index.filter(([k, i]) => i >= 0 && spalten[k]!.art !== "formel");
+  return blatt.data
+    .map((z, i) => ({ nr: i + 1, werte: Object.fromEntries(inhalt.map(([k, s]) => [k, z[s]])) as Zeile<S>["werte"] }))
+    .slice(kopf + 1)
+    .filter(({ werte }) => Object.values(werte).some((w) => alsText(w as Zellwert) !== ""))
+    .filter(({ werte }) => alsText(werte.nummer).toUpperCase() !== BEISPIEL_NUMMER);
+}
+
+/** Setzt aus beiden Blättern vollständige Rechnungen zusammen und prüft jede. */
+export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten): Importergebnis {
+  const ergebnis: Importergebnis = { rechnungen: [], allgemein: [], hinweise: [] };
+  const kopfzeilen = liesBlatt(blaetter, BLATT_RECHNUNGEN, SPALTEN_RECHNUNGEN, ergebnis);
+  const positionszeilen = liesBlatt(blaetter, BLATT_POSITIONEN, SPALTEN_POSITIONEN, ergebnis);
+  if (!kopfzeilen || !positionszeilen) return ergebnis;
+
+  const ortR = (nr: number) => `${BLATT_RECHNUNGEN}, Zeile ${nr}`;
+  const ortP = (nr: number) => `${BLATT_POSITIONEN}, Zeile ${nr}`;
+  const anzahl = Map.groupBy(kopfzeilen, (z) => alsText(z.werte.nummer));
+  const positionen = Map.groupBy(positionszeilen, (z) => alsText(z.werte.nummer));
+  const kunden = new Map<string, Entwurf["kunde"]>();
+
+  for (const { nr, werte: w } of kopfzeilen) {
+    const fehler: Importfehler[] = [];
+    const nummer = alsText(w.nummer);
+    const eigene = nummer ? (positionen.get(nummer) ?? []) : [];
+
+    let kunde: Entwurf["kunde"] = {
+      name: alsText(w.kundeName), ansprechpartner: alsText(w.ansprechpartner), strasse: alsText(w.strasse), plz: alsText(w.plz),
+      ort: alsText(w.ort), land: alsLand(w.land), kundennummer: alsText(w.kundennummer), ustIdNr: alsText(w.ustIdNr), email: alsText(w.email),
+    };
+    // Als Zahl gespeicherte PLZ verlieren die führende Null.
+    if (typeof w.plz === "number" && kunde.land === "DE") kunde.plz = kunde.plz.padStart(5, "0");
+    if (!kunde.strasse && !kunde.plz && !kunde.ort) {
+      const frueher = kunden.get(kunde.name);
+      if (frueher) {
+        const eigeneAngaben = Object.entries(kunde).filter(([k, v]) => v && (k !== "land" || alsText(w.land)));
+        kunde = { ...frueher, ...Object.fromEntries(eigeneAngaben) };
+      }
+    } else if (kunde.name) {
+      kunden.set(kunde.name, kunde);
+    }
+
+    const rechnung = zuRechnung(
+      {
+        ...leererEntwurf(),
+        nummer, datum: alsDatum(w.datum), leistungVon: alsDatum(w.leistungVon), leistungBis: alsDatum(w.leistungBis), faelligAm: alsDatum(w.faelligAm),
+        kunde,
+        rahmen: {
+          titel: alsText(w.titel), ort: alsText(w.leistungsort), angebotsnummer: alsText(w.angebotsnummer),
+          bestellnummer: alsText(w.bestellnummer), freitext: alsText(w.freitext),
+        },
+        positionen: eigene.map(({ nr: id, werte: p }) => ({
+          id: String(id), bezeichnung: alsText(p.bezeichnung), beschreibung: alsText(p.beschreibung),
+          menge: alsText(p.menge), einheit: alsEinheit(p.einheit), preis: alsText(p.preis),
+        })),
+      },
+      stammdaten,
+    );
+
+    if (w.nummer instanceof Date)
+      fehler.push({ ort: ortR(nr), meldung: "Excel hat die Rechnungsnummer in ein Datum umgewandelt. Bitte die Zelle als Text formatieren und neu eingeben." });
+    const doppelt = nummer ? anzahl.get(nummer)!.filter((z) => z.nr !== nr) : [];
+    if (doppelt.length)
+      fehler.push({ ort: ortR(nr), meldung: `Rechnungsnummer „${nummer}“ kommt mehrfach vor (auch in Zeile ${doppelt.map((z) => z.nr).join(", ")}).` });
+
+    for (const f of pruefeRechnung(rechnung)) {
+      // Eigene Daten kommen von der Webseite und werden dort geprüft.
+      if (f.feld.startsWith("verkaeufer.")) continue;
+      const position = /^positionen\[(\d+)\]/.exec(f.feld);
+      fehler.push({
+        ort: position ? ortP(eigene[Number(position[1])]!.nr) : ortR(nr),
+        meldung: f.feld === "positionen" && !eigene.length
+          ? `Im Blatt „${BLATT_POSITIONEN}“ gibt es keine Zeile zu dieser Rechnung.`
+          : f.meldung.replace(/^Position \d+: /, ""),
+      });
+    }
+    ergebnis.rechnungen.push({ zeile: nr, rechnung, fehler });
+  }
+
+  for (const [nummer, zeilen] of positionen) {
+    if (nummer && anzahl.has(nummer)) continue;
+    for (const { nr } of zeilen)
+      ergebnis.allgemein.push({
+        ort: ortP(nr),
+        meldung: nummer ? `Zur Rechnungsnummer „${nummer}“ gibt es keine Rechnung.` : "Rechnungsnummer fehlt.",
+      });
+  }
+  if (!kopfzeilen.length) ergebnis.allgemein.push({ ort: BLATT_RECHNUNGEN, meldung: "Die Datei enthält keine Rechnungen." });
+  return ergebnis;
+}

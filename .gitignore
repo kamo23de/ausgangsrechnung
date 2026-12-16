@@ -4,5 +4,6 @@ ausgabe/
 .DS_Store
 # Echte Rechnungsdaten gehören nicht ins Repository
 *.xlsx
+!public/Rechnungsvorlage.xlsx
 *.pdf
 daten/

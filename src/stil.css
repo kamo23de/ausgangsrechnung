@@ -14,12 +14,19 @@
 body { margin: 0; background: var(--grund); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
 #app { max-width: 70rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
 h1 { margin: 0; font-size: 1.6rem; }
-header p { margin: 0.25rem 0 1.5rem; color: var(--leise); }
+header p { margin: 0.25rem 0 1.25rem; color: var(--leise); }
+[hidden] { display: none !important; }
+a { color: var(--akzent); }
+
+nav { display: flex; gap: 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--linie); }
+nav a { padding: 0.6rem 0; margin-bottom: -1px; color: var(--leise); text-decoration: none; border-bottom: 3px solid transparent; }
+nav a:hover { color: var(--text); }
+nav a[aria-current] { color: var(--text); font-weight: 650; border-color: var(--akzent); }
 
 .seite { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 2rem; align-items: start; }
 .eingaben { display: grid; gap: 1.25rem; min-width: 0; }
 
-fieldset, details { margin: 0; padding: 1.25rem; min-width: 0; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche); }
+fieldset, details, .karte { margin: 0; padding: 1.25rem; min-width: 0; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche); }
 fieldset { padding-top: 0; }
 legend { float: left; width: 100%; padding: 1.1rem 0 0.9rem; font-weight: 650; font-size: 1.1rem; }
 legend + * { clear: both; }
@@ -56,6 +63,24 @@ button:disabled { opacity: 0.45; cursor: default; }
 .betrag span { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; line-height: 1.45; font-weight: 400; }
 .aktionen { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
 .aktionen button { min-height: 2.25rem; font-size: 0.9rem; }
+
+.karte h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+.karte p { margin: 0 0 1rem; max-width: 65ch; }
+.dateiwahl { display: inline-block; margin: 0; padding: 0.55rem 0.9rem; border: 1px solid var(--feldrand); border-radius: 5px; font-size: 1rem; cursor: pointer; }
+.dateiwahl:hover { border-color: var(--akzent); }
+.dateiwahl:focus-within { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.dateiwahl input, .nur-vorlesen { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; opacity: 0; }
+.dateiname { margin-left: 0.75rem; color: var(--leise); overflow-wrap: anywhere; }
+
+.tabelle { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 0.9rem; font-weight: 600; color: var(--leise); }
+th, td { padding: 0.6rem 0.75rem 0.6rem 0; border-bottom: 1px solid var(--linie); vertical-align: baseline; }
+th:last-child, td:last-child { padding-right: 0; }
+.zahl { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td button { min-height: 2.25rem; font-size: 0.9rem; }
+.fehlerliste { margin: 0.35rem 0 0; padding-left: 1.1rem; font-size: 0.9rem; color: var(--fehler); }
+.karte > .fehlerliste { margin-bottom: 1rem; }
 
 aside { position: sticky; top: 1.25rem; display: grid; gap: 0.6rem; }
 .summe { margin: 0; }

@@ -8,13 +8,16 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "beispiel": "node scripts/beispiel.ts"
+    "beispiel": "node scripts/beispiel.ts",
+    "vorlage": "node scripts/vorlage.ts"
   },
   "dependencies": {
     "@cantoo/fontkit": "^2.0.12",
     "@cantoo/pdf-lib": "^2.11.1",
     "@expo-google-fonts/source-sans-3": "^0.4.2",
-    "preact": "^11.3.0"
+    "fflate": "^0.8.4",
+    "preact": "^11.3.0",
+    "read-excel-file": "^9.3.29"
   },
   "devDependencies": {
     "@stafyniaksacha/facturx": "^0.6.1",
@@ -22,6 +25,7 @@
     "@typfolio/verapdf-wasm": "^0.1.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "write-excel-file": "^4.1.17"
   }
 }

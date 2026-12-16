@@ -8,20 +8,34 @@ async function ladeSchrift(url: string): Promise<Uint8Array> {
   return new Uint8Array(await antwort.arrayBuffer());
 }
 
+/** Die PDF-Bibliothek wird erst bei Bedarf nachgeladen, damit die Seite schnell startet. */
+async function ladeKern() {
+  const [kern, normal, fett] = await Promise.all([import("../kern/index.ts"), ladeSchrift(normalUrl), ladeSchrift(fettUrl)]);
+  return { kern, schriften: { normal, fett } };
+}
+let geladen: ReturnType<typeof ladeKern> | undefined;
+
 export interface FertigeDatei {
   name: string;
   url: string;
 }
 
-/** Erzeugt die ZUGFeRD-Datei. Die PDF-Bibliothek wird erst hier nachgeladen, damit die Seite schnell startet. */
+export async function erzeugePdf(r: Rechnung): Promise<{ name: string; inhalt: Uint8Array }> {
+  geladen ??= ladeKern();
+  // Nach einem Netzfehler soll der nächste Versuch neu laden.
+  geladen.catch(() => (geladen = undefined));
+  const { kern, schriften } = await geladen;
+  return { name: kern.dateiname(r), inhalt: await kern.erzeugeRechnung(r, schriften) };
+}
+
+export const alsDatei = (name: string, inhalt: Uint8Array, typ: string): FertigeDatei => ({
+  name,
+  url: URL.createObjectURL(new Blob([inhalt as BlobPart], { type: typ })),
+});
+
 export async function erzeugeDatei(r: Rechnung): Promise<FertigeDatei> {
-  const [{ erzeugeRechnung, dateiname }, normal, fett] = await Promise.all([
-    import("../kern/index.ts"),
-    ladeSchrift(normalUrl),
-    ladeSchrift(fettUrl),
-  ]);
-  const pdf = await erzeugeRechnung(r, { normal, fett });
-  return { name: dateiname(r), url: URL.createObjectURL(new Blob([pdf as BlobPart], { type: "application/pdf" })) };
+  const { name, inhalt } = await erzeugePdf(r);
+  return alsDatei(name, inhalt, "application/pdf");
 }
 
 export function ladeHerunter({ name, url }: FertigeDatei): void {
@@ -29,4 +43,10 @@ export function ladeHerunter({ name, url }: FertigeDatei): void {
   link.href = url;
   link.download = name;
   link.click();
+}
+
+/** Lädt herunter und gibt den Speicher frei, sobald der Browser die Datei sicher übernommen hat. */
+export function ladeEinmaligHerunter(d: FertigeDatei): void {
+  ladeHerunter(d);
+  setTimeout(() => URL.revokeObjectURL(d.url), 60_000);
 }

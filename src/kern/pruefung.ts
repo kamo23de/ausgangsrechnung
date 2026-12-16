@@ -56,7 +56,7 @@ export function pruefeRechnung(r: Rechnung): Fehler[] {
   }
   if (!r.verkaeufer.steuernummer?.trim() && !r.verkaeufer.ustIdNr?.trim())
     melde("verkaeufer.steuernummer", "Steuernummer oder USt-IdNr. ist Pflicht.");
-  if (!istIban(r.verkaeufer.iban)) melde("verkaeufer.iban", "IBAN ist ungültig.");
+  if (!istIban(r.verkaeufer.iban)) melde("verkaeufer.iban", r.verkaeufer.iban ? "IBAN ist ungültig." : "IBAN fehlt.");
 
   if (r.positionen.length === 0) melde("positionen", "Mindestens eine Position ist nötig.");
   r.positionen.forEach((p, i) => {
@@ -67,8 +67,8 @@ export function pruefeRechnung(r: Rechnung): Fehler[] {
     else if (Math.abs(p.menge * 1000 - Math.round(p.menge * 1000)) > 1e-6)
       melde(`${feld}.menge`, `${name}: Menge darf höchstens drei Nachkommastellen haben.`);
     if (!Number.isSafeInteger(p.einzelpreisCent) || p.einzelpreisCent < 0)
-      melde(`${feld}.einzelpreisCent`, `${name}: Einzelpreis ist ungültig.`);
-    if (!Object.hasOwn(EINHEITEN, p.einheit)) melde(`${feld}.einheit`, `${name}: Einheit „${p.einheit}“ ist unbekannt.`);
+      melde(`${feld}.einzelpreisCent`, `${name}: Einzelpreis fehlt oder ist ungültig (höchstens zwei Nachkommastellen).`);
+    if (!Object.hasOwn(EINHEITEN, p.einheit)) melde(`${feld}.einheit`, p.einheit ? `${name}: Einheit „${p.einheit}“ ist unbekannt.` : `${name}: Einheit fehlt.`);
   });
   if (fehler.length === 0 && !Number.isSafeInteger(gesamtbetrag(r))) melde("positionen", "Gesamtbetrag ist zu groß.");
 
