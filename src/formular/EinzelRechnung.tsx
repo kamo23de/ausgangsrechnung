@@ -1,8 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { EINHEITEN, type Einheit, type Rechnung } from "../kern/modell.ts";
+import { EINHEITEN, istXRechnung, type Einheit, type Rechnung } from "../kern/modell.ts";
 import { formatDatum, formatEuro, positionsbetrag } from "../kern/berechnung.ts";
-import { pruefeRechnung } from "../kern/pruefung.ts";
+import { istLeitwegId, pruefeRechnung } from "../kern/pruefung.ts";
 import { kurzeMeldung } from "./meldung.ts";
 import {
   faelligkeit, leerePosition, leererEntwurf, leseCent, leseZahl, zuRechnung,
@@ -11,7 +11,7 @@ import {
 import { findeKunde, istUnveraendert, ohneId, speichereKunde, type GespeicherterKunde } from "./kunden.ts";
 import { lade, speichere } from "./speicher.ts";
 import { findeEintrag, naechsteNummer, type Eintrag } from "./verzeichnis.ts";
-import { erzeugeDatei, ladeEinmaligHerunter, type FertigeDatei } from "./pdf.ts";
+import { erzeugeDatei, erzeugeVorschau, ladeEinmaligHerunter, type FertigeDatei } from "./pdf.ts";
 import { LAENDER } from "./laender.ts";
 import { Abschnitt, Feld } from "./Feld.tsx";
 
@@ -32,6 +32,8 @@ interface Props {
   zeigeFehler: boolean;
   setZeigeFehler: (zeige: boolean) => void;
   oeffneMeineDaten: () => void;
+  /** Für XRechnung sind unter „Meine Daten“ weitere Angaben Pflicht. */
+  setFuerBehoerde: (ja: boolean) => void;
   kunden: GespeicherterKunde[];
   aendereKunden: (fn: (alt: GespeicherterKunde[]) => GespeicherterKunde[]) => void;
   verzeichnis: Eintrag[];
@@ -42,7 +44,7 @@ interface Props {
 }
 
 export function EinzelRechnung({
-  meineDaten, stammdaten, zeigeFehler, setZeigeFehler, oeffneMeineDaten, kunden, aendereKunden,
+  meineDaten, stammdaten, zeigeFehler, setZeigeFehler, oeffneMeineDaten, setFuerBehoerde, kunden, aendereKunden,
   verzeichnis, bestaetigeNummern, trageEin, zeigeVorschau, setGespeichert,
 }: Props) {
   const [entwurf, setEntwurf] = useState<Entwurf>(() => lade("entwurf"));
@@ -55,6 +57,8 @@ export function EinzelRechnung({
 
   const rechnung = useMemo(() => zuRechnung(entwurf, stammdaten), [entwurf, stammdaten]);
   const fehler = useMemo(() => pruefeRechnung(rechnung), [rechnung]);
+  const xrechnung = istXRechnung(rechnung);
+  useEffect(() => setFuerBehoerde(xrechnung), [xrechnung]);
   const fehlerZu = (feld: string) => (zeigeFehler ? kurzeMeldung(fehler, feld) : undefined);
   const summe = entwurf.positionen.reduce((s, p) => s + (betrag(p) || 0), 0);
 
@@ -90,7 +94,7 @@ export function EinzelRechnung({
     });
   }
 
-  async function erzeuge(danach: (d: FertigeDatei) => void) {
+  async function erzeuge(wie: typeof erzeugeDatei, danach: (d: FertigeDatei) => void) {
     if (fehler.length) {
       setZeigeFehler(true);
       if (fehler.some((f) => f.feld.startsWith("verkaeufer."))) oeffneMeineDaten();
@@ -102,7 +106,7 @@ export function EinzelRechnung({
     setArbeitet(true);
     setMeldung("");
     try {
-      danach(await erzeugeDatei(rechnung));
+      danach(await wie(rechnung));
     } catch (e) {
       setMeldung(e instanceof Error ? e.message : String(e));
     } finally {
@@ -111,7 +115,7 @@ export function EinzelRechnung({
   }
 
   const herunterladen = () =>
-    erzeuge((d) => {
+    erzeuge(erzeugeDatei, (d) => {
       if (!bestaetigeNummern([rechnung])) return;
       ladeEinmaligHerunter(d);
       trageEin([rechnung]);
@@ -181,6 +185,16 @@ export function EinzelRechnung({
             />
             <Feld label="E-Mail" {...kunde("email")} eingabe={{ type: "email" }} />
             <Feld label="USt-IdNr." {...kunde("ustIdNr")} />
+            <Feld
+              label="Leitweg-ID"
+              klasse="breit"
+              {...kunde("leitwegId")}
+              hinweis={
+                !xrechnung ? "Nur für Behörden. Mit Leitweg-ID entsteht eine XRechnung."
+                : istLeitwegId(entwurf.kunde.leitwegId) === undefined ? "Das hat nicht den Aufbau einer Leitweg-ID und wird als Käuferreferenz übernommen."
+                : "Diese Rechnung wird als XRechnung (XML) erzeugt."
+              }
+            />
             {entwurf.kunde.name.trim() && !(bekannt && istUnveraendert(bekannt, entwurf.kunde)) && (
               <div class="breit">
                 <button type="button" class="klein" onClick={() => aendereKunden((alt) => speichereKunde(alt, entwurf.kunde))}>
@@ -267,8 +281,8 @@ export function EinzelRechnung({
             <output>{formatEuro(summe)}</output>
           </p>
           <p class="hinweis">Ohne Umsatzsteuer nach § 19 UStG. Der Hinweis steht automatisch auf der Rechnung.</p>
-          <button type="button" class="haupt" disabled={arbeitet} onClick={herunterladen}>Rechnung herunterladen</button>
-          <button type="button" disabled={arbeitet} onClick={() => erzeuge((d) => zeigeVorschau(d, rechnung))}>Vorschau</button>
+          <button type="button" class="haupt" disabled={arbeitet} onClick={herunterladen}>{xrechnung ? "XRechnung herunterladen" : "Rechnung herunterladen"}</button>
+          <button type="button" disabled={arbeitet} onClick={() => erzeuge(erzeugeVorschau, (d) => zeigeVorschau(d, rechnung))}>Vorschau</button>
           <button type="button" onClick={neueRechnung}>Neue Rechnung</button>
           <p role="status" class={zeigeFehler && fehler.length ? "fehler" : "hinweis"}>{arbeitet ? "Wird erzeugt …" : meldung}</p>
         </aside>

@@ -4,9 +4,11 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import writeXlsx from "write-excel-file/node";
 import { EINHEITEN } from "../src/kern/modell.ts";
 import { LAENDER } from "../src/formular/laender.ts";
-import { BLATT_POSITIONEN, BLATT_RECHNUNGEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte } from "../src/import/spalten.ts";
+import {
+  BLATT_KUNDEN, BLATT_POSITIONEN, BLATT_RECHNUNGEN, SPALTEN_KUNDEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte,
+} from "../src/import/spalten.ts";
 
-const ZEILEN = { rechnungen: 300, positionen: 1000 };
+const ZEILEN = { kunden: 300, rechnungen: 1000, positionen: 3000 };
 const FORMAT = { text: "@", land: "@", einheit: "@", datum: "dd.mm.yyyy", zahl: "General", geld: '#,##0.00 "€"', formel: '#,##0.00 "€"' };
 const GRUEN = "#17594A";
 const einheiten = Object.keys(EINHEITEN);
@@ -16,20 +18,20 @@ const spalteVon = (spalten: Record<string, Spalte>, schluessel: string) => buchs
 
 type Zelle = Record<string, unknown> | null;
 
-function blatt(spalten: Record<string, Spalte>, zeilen: number, formel: (zeile: number) => string): Zelle[][] {
+function blatt(spalten: Record<string, Spalte>, zeilen: number, formel: (zeile: number, schluessel: string) => string): Zelle[][] {
   const liste = Object.values(spalten);
   const kopf = liste.map((s) => ({
     value: s.pflicht ? `${s.titel} *` : s.titel,
     type: String, fontWeight: "bold", textColor: "#FFFFFF", backgroundColor: s.art === "formel" ? "#59615F" : GRUEN, height: 24, alignVertical: "center",
   }));
   const zeile = (nr: number, beispiel: boolean): Zelle[] =>
-    liste.map((s) => {
+    Object.entries(spalten).map(([k, s]) => {
       const stil = {
         format: FORMAT[s.art],
         ...(beispiel ? { fontStyle: "italic", textColor: "#6B7371", backgroundColor: "#F1F3F2" } : {}),
         ...(s.art === "formel" ? { backgroundColor: "#F1F3F2" } : {}),
       };
-      if (s.art === "formel") return { ...stil, type: "Formula", value: formel(nr) };
+      if (s.art === "formel") return { ...stil, type: "Formula", value: formel(nr, k) };
       // Auch leere Zellen brauchen einen Typ, der zum Format passt
       const typ = s.art === "datum" ? Date : s.art === "zahl" || s.art === "geld" ? Number : String;
       if (!beispiel || s.beispiel === "") return { ...stil, type: typ };
@@ -41,12 +43,18 @@ function blatt(spalten: Record<string, Spalte>, zeilen: number, formel: (zeile: 
 
 const p = (k: keyof typeof SPALTEN_POSITIONEN) => spalteVon(SPALTEN_POSITIONEN, k);
 const r = (k: keyof typeof SPALTEN_RECHNUNGEN) => spalteVon(SPALTEN_RECHNUNGEN, k);
+const k = (s: keyof typeof SPALTEN_KUNDEN) => spalteVon(SPALTEN_KUNDEN, s);
 const bis = ZEILEN.positionen + 1;
+const kundenspalte = (s: keyof typeof SPALTEN_KUNDEN) => `${BLATT_KUNDEN}!$${k(s)}$2:$${k(s)}$${ZEILEN.kunden + 1}`;
+
+const kunden = blatt(SPALTEN_KUNDEN, ZEILEN.kunden, () => "");
 
 const rechnungen = blatt(
   SPALTEN_RECHNUNGEN, ZEILEN.rechnungen,
   // SUMPRODUCT statt SUMIF: SUMIF würde Nummern wie "2026-1" als Datum deuten und verwechseln.
-  (z) => `=IF(${r("nummer")}${z}="","",SUMPRODUCT(--(${BLATT_POSITIONEN}!$${p("nummer")}$2:$${p("nummer")}$${bis}=${r("nummer")}${z}),${BLATT_POSITIONEN}!$${p("betrag")}$2:$${p("betrag")}$${bis}))`,
+  (z, schluessel) => schluessel === "kundeName"
+    ? `=IF(${r("kundennummer")}${z}="","",IFERROR(INDEX(${kundenspalte("name")},MATCH(${r("kundennummer")}${z},${kundenspalte("kundennummer")},0)),"nicht gefunden"))`
+    : `=IF(${r("nummer")}${z}="","",SUMPRODUCT(--(${BLATT_POSITIONEN}!$${p("nummer")}$2:$${p("nummer")}$${bis}=${r("nummer")}${z}),${BLATT_POSITIONEN}!$${p("betrag")}$2:$${p("betrag")}$${bis}))`,
 );
 const positionen = blatt(
   SPALTEN_POSITIONEN, ZEILEN.positionen,
@@ -59,18 +67,21 @@ const anleitung = [
   absatz("Erzeugt ZUGFeRD-Rechnungen für Kleinunternehmer nach § 19 UStG, ohne Umsatzsteuer."),
   absatz(""),
   absatz("So füllst du die Vorlage aus", { fontWeight: "bold", fontSize: 13 }),
-  absatz(`1. Blatt „${BLATT_RECHNUNGEN}“: eine Zeile je Rechnung.`),
-  absatz(`2. Blatt „${BLATT_POSITIONEN}“: eine Zeile je Position. Die Rechnungsnummer verbindet beide Blätter.`),
-  absatz("3. Datei speichern und auf der Webseite unter „Excel-Import“ auswählen."),
+  absatz(`1. Blatt „${BLATT_KUNDEN}“: eine Zeile je Kunde mit einer eindeutigen Kundennummer.`),
+  absatz(`2. Blatt „${BLATT_RECHNUNGEN}“: eine Zeile je Rechnung. Vom Kunden trägst du nur die Kundennummer ein, der Name erscheint von selbst.`),
+  absatz(`3. Blatt „${BLATT_POSITIONEN}“: eine Zeile je Position. Die Rechnungsnummer verbindet sie mit der Rechnung.`),
+  absatz("4. Datei speichern und auf der Webseite unter „Excel-Import“ auswählen."),
   absatz(""),
   absatz("Gut zu wissen", { fontWeight: "bold", fontSize: 13 }),
   absatz("Spalten mit * sind Pflicht. Graue Spalten rechnen von selbst, dort bitte nichts eintragen."),
   absatz("Die kursiven Zeilen mit der Nummer BEISPIEL zeigen nur das Format. Sie werden nicht eingelesen und können gelöscht werden."),
-  absatz("Schreibst du einem Kunden mehrmals, genügt ab der zweiten Rechnung der gleiche Name in der Spalte „Kunde“. Bleiben Straße, PLZ und Ort leer, werden die Kundendaten aus der früheren Zeile übernommen. Das geht auch mit Kunden, die du auf der Webseite gespeichert hast."),
+  absatz("Du kannst eine Datei über mehrere Jahre führen. Beim Import wählst du das Jahr, und bereits erzeugte Rechnungen werden übersprungen."),
+  absatz("Zieht ein Kunde um, änderst du die Anschrift im Kundenblatt. Bereits verschickte Rechnungen solltest du danach nicht neu erzeugen, denn sie bekämen die neue Anschrift."),
+  absatz("Behörden: Trage im Kundenblatt die Leitweg-ID ein, die dir die Behörde mit dem Auftrag nennt. Dann entsteht eine XRechnung (XML) statt einer ZUGFeRD-PDF. Dafür brauchst du unter „Meine Daten“ auch Ansprechperson, Telefon und E-Mail."),
   absatz("„Leistungsende“ ist nur für mehrtägige Leistungen gedacht."),
   absatz("Bleibt „Fällig am“ leer, gilt dein Zahlungsziel von der Webseite."),
   absatz("Deine eigenen Daten wie Anschrift, Steuernummer und IBAN stehen nicht hier, sondern auf der Webseite unter „Meine Daten“."),
-  absatz(`Die Formeln reichen für ${ZEILEN.rechnungen} Rechnungen und ${ZEILEN.positionen} Positionen. Weitere Zeilen werden trotzdem eingelesen.`),
+  absatz(`Die Formeln reichen für ${ZEILEN.kunden} Kunden, ${ZEILEN.rechnungen} Rechnungen und ${ZEILEN.positionen} Positionen. Weitere Zeilen werden trotzdem eingelesen.`),
 ];
 const listen = [
   [{ value: "Einheiten", type: String, fontWeight: "bold" }, { value: "Länder", type: String, fontWeight: "bold" }],
@@ -81,6 +92,7 @@ const breiten = (spalten: Record<string, Spalte>) => Object.values(spalten).map(
 const datei = await writeXlsx(
   [
     { sheet: "Anleitung", data: anleitung, columns: [{ width: 100 }], showGridLines: false },
+    { sheet: BLATT_KUNDEN, data: kunden, columns: breiten(SPALTEN_KUNDEN), stickyRowsCount: 1, stickyColumnsCount: 1, orientation: "landscape" },
     { sheet: BLATT_RECHNUNGEN, data: rechnungen, columns: breiten(SPALTEN_RECHNUNGEN), stickyRowsCount: 1, stickyColumnsCount: 1, orientation: "landscape" },
     { sheet: BLATT_POSITIONEN, data: positionen, columns: breiten(SPALTEN_POSITIONEN), stickyRowsCount: 1, stickyColumnsCount: 1, orientation: "landscape" },
     { sheet: "Listen", data: listen, columns: [{ width: 16 }, { width: 24 }] },
@@ -95,14 +107,22 @@ const liste = (bereich: string, quelle: string, text: string) => regel('type="li
 const bereich = (s: string, zeilen: number) => `${s}2:${s}${zeilen + 1}`;
 const pruefungen: Record<string, string[]> = {
   "xl/worksheets/sheet2.xml": [
+    liste(bereich(k("land"), ZEILEN.kunden), `Listen!$B$2:$B$${LAENDER.length + 1}`, "Bitte ein Land aus der Liste wählen."),
+  ],
+  "xl/worksheets/sheet3.xml": [
     regel(
       'type="date" operator="greaterThan"',
       (["datum", "leistungVon", "leistungBis", "faelligAm"] as const).map((k) => bereich(r(k), ZEILEN.rechnungen)).join(" "),
       "<formula1>36526</formula1>", "Kein Datum", "Bitte ein Datum eingeben, z. B. 16.03.2026.",
     ),
-    liste(bereich(r("land"), ZEILEN.rechnungen), `Listen!$B$2:$B$${LAENDER.length + 1}`, "Bitte ein Land aus der Liste wählen."),
+    // Die Liste endet beim letzten Kunden. Nur eine Warnung, weil auch auf der Webseite gespeicherte Kunden gültig sind.
+    regel(
+      'type="list" errorStyle="warning"', bereich(r("kundennummer"), ZEILEN.rechnungen),
+      `<formula1>OFFSET(${BLATT_KUNDEN}!$A$2,0,0,MAX(1,COUNTA(${kundenspalte("kundennummer")})),1)</formula1>`,
+      "Unbekannte Kundennummer", `Diese Kundennummer steht nicht im Blatt „${BLATT_KUNDEN}“.`,
+    ),
   ],
-  "xl/worksheets/sheet3.xml": [
+  "xl/worksheets/sheet4.xml": [
     liste(bereich(p("einheit"), ZEILEN.positionen), `Listen!$A$2:$A$${einheiten.length + 1}`, "Bitte eine Einheit aus der Liste wählen."),
     regel('type="decimal" operator="greaterThan"', bereich(p("menge"), ZEILEN.positionen), "<formula1>0</formula1>", "Keine Zahl", "Die Menge muss eine Zahl größer als 0 sein."),
     regel('type="decimal" operator="greaterThanOrEqual"', bereich(p("preis"), ZEILEN.positionen), "<formula1>0</formula1>", "Kein Betrag", "Bitte einen Betrag in Euro eingeben, z. B. 85,50."),

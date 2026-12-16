@@ -11,7 +11,8 @@ Die Anwendung läuft vollständig im Browser; Rechnungsdaten verlassen den Rechn
 - [x] **Etappe 2:** Webformular mit Vorschau und Download
 - [x] **Etappe 3:** Excel-Import mit ZIP-Ausgabe
 - [x] **Etappe 4:** GiroCode, Kundenliste, fortlaufende Nummern, Datensicherung
-- [ ] **Etappe 5:** optional XRechnung, Storno und Korrektur
+- [x] **Etappe 5:** Kundenblatt und Jahresauswahl im Excel-Import, XRechnung für Behörden
+- [ ] **Etappe 6:** optional Storno und Korrektur
 
 ## Befehle
 
@@ -42,12 +43,14 @@ Eigene Daten, Kundenliste, Liste der erzeugten Rechnungen und der aktuelle Entwu
 gehen verloren, wenn die Websitedaten gelöscht werden.
 
 Jede Testrechnung wird mit fremden Werkzeugen geprüft: XML-Schema und Geschäftsregeln von Factur-X 1.09 / ZUGFeRD 2.5
-(`@stafyniaksacha/facturx`) sowie PDF/A-3b (veraPDF als `@typfolio/verapdf-wasm`). Beide sind reine Entwicklungswerkzeuge
+(`@stafyniaksacha/facturx`), KoSIT-Regeln für XRechnung 3.0.2 (`xrechnung-validator`) sowie PDF/A-3b (veraPDF als `@typfolio/verapdf-wasm`). Alle sind reine Entwicklungswerkzeuge
 und nicht Teil der ausgelieferten Webseite.
 
 ## Entscheidungen
 
 - **GiroCode:** Jede Rechnung mit Zahlbetrag trägt einen QR-Code nach EPC069-12 mit Empfänger, IBAN, Betrag und Rechnungsnummer.
+- **XRechnung:** Hat ein Kunde eine Leitweg-ID (BT-10), entsteht statt der ZUGFeRD-PDF eine XRechnung 3.0 als CII-XML. Die PDF-Vorschau dient dann nur der Kontrolle.
+- **Excel-Kunden:** Das Blatt „Kunden“ ist über die Kundennummer verbunden. Fehlt eine Nummer dort, gilt die im Browser gespeicherte Kundenliste.
 - **Excel-Import:** Fehlerhafte Rechnungen werden mit Blatt und Zeile gemeldet und ausgelassen, gültige trotzdem erzeugt.
   Fehlt die Anschrift, gilt die eines gleichnamigen Kunden aus einer früheren Zeile.
 - **Zahleneingabe** ist deutsch: „1.250“ sind eintausendzweihundertfünfzig, „85.5“ gilt als 85,50.

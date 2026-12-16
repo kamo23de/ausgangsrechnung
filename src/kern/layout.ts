@@ -1,7 +1,7 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "@cantoo/pdf-lib";
 import fontkit from "@cantoo/fontkit";
 import { girocodeInhalt, girocodeRaster } from "./girocode.ts";
-import { HINWEIS_KLEINUNTERNEHMER, type Rechnung } from "./modell.ts";
+import { istXRechnung, HINWEIS_KLEINUNTERNEHMER, type Rechnung } from "./modell.ts";
 import { formatDatum, formatEuro, formatLeistung, formatMenge, gesamtbetrag, positionsbetrag } from "./berechnung.ts";
 
 export interface Schriften {
@@ -182,6 +182,7 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
     ["Kundennummer", k.kundennummer],
     ["Ihre Bestellung", rahmen.bestellnummer],
     ["Angebot", rahmen.angebotsnummer],
+    ["Leitweg-ID", k.leitwegId],
     ["USt-IdNr. Kunde", k.ustIdNr],
   ] as const) {
     if (!wert) continue;
@@ -260,6 +261,10 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
       b.text("GiroCode: mit der Banking-App scannen", x, unten, { groesse: 8, farbe: GRAU });
       b.y = unten - 15;
     }
+  }
+  if (istXRechnung(r)) {
+    b.y -= 6;
+    b.absatz("Lesbare Ansicht einer XRechnung. Maßgeblich ist die XML-Datei.", { farbe: GRAU });
   }
   if (rahmen.freitext) {
     b.y -= 8;

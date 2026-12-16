@@ -1,9 +1,12 @@
 import { EINHEITEN, type Einheit, type Rechnung } from "../kern/modell.ts";
-import { pruefeRechnung } from "../kern/pruefung.ts";
+import { istLeitwegId, pruefeRechnung } from "../kern/pruefung.ts";
 import { leererEntwurf, zuRechnung, type Entwurf, type Stammdaten } from "../formular/entwurf.ts";
 import { ohneId, type GespeicherterKunde } from "../formular/kunden.ts";
 import { LAENDER } from "../formular/laender.ts";
-import { BEISPIEL_NUMMER, BLATT_POSITIONEN, BLATT_RECHNUNGEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte } from "./spalten.ts";
+import {
+  BEISPIEL_NUMMER, BLATT_KUNDEN, BLATT_POSITIONEN, BLATT_RECHNUNGEN,
+  SPALTEN_KUNDEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte,
+} from "./spalten.ts";
 
 export type Zellwert = string | number | boolean | Date | null | undefined;
 export interface Blatt {
@@ -73,12 +76,13 @@ function liesBlatt<S extends Record<string, Spalte>>(
 ): Zeile<S>[] | undefined {
   const blatt = blaetter.find((b) => normiere(b.sheet) === normiere(name));
   if (!blatt) {
-    ergebnis.allgemein.push({ ort: "Datei", meldung: `Das Blatt „${name}“ fehlt. Bitte die Vorlage verwenden.` });
+    ergebnis.allgemein.push({ ort: "Datei", meldung: `Das Blatt „${name}“ fehlt. Bitte die aktuelle Vorlage verwenden.` });
     return undefined;
   }
-  const kopf = blatt.data.slice(0, 10).findIndex((z) => z.some((w) => normiere(alsText(w)) === normiere(spalten.nummer!.titel)));
+  const schluessel = Object.keys(spalten)[0]!;
+  const kopf = blatt.data.slice(0, 10).findIndex((z) => z.some((w) => normiere(alsText(w)) === normiere(spalten[schluessel]!.titel)));
   if (kopf < 0) {
-    ergebnis.allgemein.push({ ort: name, meldung: "Die Überschrift „Rechnungsnummer“ fehlt." });
+    ergebnis.allgemein.push({ ort: name, meldung: `Die Überschrift „${spalten[schluessel]!.titel}“ fehlt.` });
     return undefined;
   }
   const titel = blatt.data[kopf]!.map((w) => normiere(alsText(w)));
@@ -99,53 +103,57 @@ function liesBlatt<S extends Record<string, Spalte>>(
     .map((z, i) => ({ nr: i + 1, werte: Object.fromEntries(inhalt.map(([k, s]) => [k, z[s]])) as Zeile<S>["werte"] }))
     .slice(kopf + 1)
     .filter(({ werte }) => Object.values(werte).some((w) => alsText(w as Zellwert) !== ""))
-    .filter(({ werte }) => alsText(werte.nummer).toUpperCase() !== BEISPIEL_NUMMER);
+    .filter(({ werte }) => alsText(werte[schluessel]).toUpperCase() !== BEISPIEL_NUMMER);
 }
 
-/** Setzt aus beiden Blättern vollständige Rechnungen zusammen und prüft jede. */
+/** Liest eine Zeile des Kundenblatts. */
+function alsKunde(w: Zeile<typeof SPALTEN_KUNDEN>["werte"]): Entwurf["kunde"] {
+  const kunde = {
+    kundennummer: alsText(w.kundennummer), name: alsText(w.name), ansprechpartner: alsText(w.ansprechpartner), strasse: alsText(w.strasse),
+    plz: alsText(w.plz), ort: alsText(w.ort), land: alsLand(w.land), email: alsText(w.email), ustIdNr: alsText(w.ustIdNr), leitwegId: alsText(w.leitwegId),
+  };
+  // Als Zahl gespeicherte PLZ verlieren die führende Null.
+  return typeof w.plz === "number" && kunde.land === "DE" ? { ...kunde, plz: kunde.plz.padStart(5, "0") } : kunde;
+}
+
+/** Setzt aus den drei Blättern vollständige Rechnungen zusammen und prüft jede. */
 export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten, kundenliste: GespeicherterKunde[] = []): Importergebnis {
   const ergebnis: Importergebnis = { rechnungen: [], allgemein: [], hinweise: [] };
+  const kundenzeilen = liesBlatt(blaetter, BLATT_KUNDEN, SPALTEN_KUNDEN, ergebnis);
   const kopfzeilen = liesBlatt(blaetter, BLATT_RECHNUNGEN, SPALTEN_RECHNUNGEN, ergebnis);
   const positionszeilen = liesBlatt(blaetter, BLATT_POSITIONEN, SPALTEN_POSITIONEN, ergebnis);
-  if (!kopfzeilen || !positionszeilen) return ergebnis;
+  if (!kundenzeilen || !kopfzeilen || !positionszeilen) return ergebnis;
 
   const ortR = (nr: number) => `${BLATT_RECHNUNGEN}, Zeile ${nr}`;
   const ortP = (nr: number) => `${BLATT_POSITIONEN}, Zeile ${nr}`;
   const anzahl = Map.groupBy(kopfzeilen, (z) => alsText(z.werte.nummer));
   const positionen = Map.groupBy(positionszeilen, (z) => alsText(z.werte.nummer));
-  // Bekannte Anschriften: zuerst die Kundenliste, dann überschrieben durch vollständige Zeilen der Datei
-  const kunden = new Map<string, Entwurf["kunde"]>();
-  for (const [name, gleichnamige] of Map.groupBy(kundenliste, (k) => k.name)) {
-    // Bei mehreren Kunden gleichen Namens wäre die Wahl geraten.
-    if (gleichnamige.length === 1) kunden.set(name, ohneId(gleichnamige[0]!));
-  }
+  // Das Kundenblatt geht vor; fehlt die Nummer dort, hilft die auf der Webseite gespeicherte Kundenliste.
+  const vergleichbar = (kundennummer: string) => kundennummer.trim().toLowerCase();
+  const imBlatt = Map.groupBy(kundenzeilen, (z) => vergleichbar(alsText(z.werte.kundennummer)));
+  const gespeichert = new Map(kundenliste.map((k) => [vergleichbar(k.kundennummer), ohneId(k)]));
+  const ohneLeitweg = new Set<string>();
 
   for (const { nr, werte: w } of kopfzeilen) {
     const fehler: Importfehler[] = [];
     const nummer = alsText(w.nummer);
     const eigene = nummer ? (positionen.get(nummer) ?? []) : [];
 
-    let kunde: Entwurf["kunde"] = {
-      name: alsText(w.kundeName), ansprechpartner: alsText(w.ansprechpartner), strasse: alsText(w.strasse), plz: alsText(w.plz),
-      ort: alsText(w.ort), land: alsLand(w.land), kundennummer: alsText(w.kundennummer), ustIdNr: alsText(w.ustIdNr), email: alsText(w.email),
-    };
-    // Als Zahl gespeicherte PLZ verlieren die führende Null.
-    if (typeof w.plz === "number" && kunde.land === "DE") kunde.plz = kunde.plz.padStart(5, "0");
-    if (!kunde.strasse && !kunde.plz && !kunde.ort) {
-      const frueher = kunden.get(kunde.name);
-      if (frueher) {
-        const eigeneAngaben = Object.entries(kunde).filter(([k, v]) => v && (k !== "land" || alsText(w.land)));
-        kunde = { ...frueher, ...Object.fromEntries(eigeneAngaben) };
-      }
-    } else if (kunde.name) {
-      kunden.set(kunde.name, kunde);
-    }
+    const kundennummer = alsText(w.kundennummer);
+    const zeilen = kundennummer ? (imBlatt.get(vergleichbar(kundennummer)) ?? []) : [];
+    const kunde = zeilen[0] ? alsKunde(zeilen[0].werte) : kundennummer ? gespeichert.get(vergleichbar(kundennummer)) : undefined;
+    const ortK = zeilen[0] ? `${BLATT_KUNDEN}, Zeile ${zeilen[0].nr}` : "Gespeicherte Kundenliste";
+    if (!kunde)
+      fehler.push({ ort: ortR(nr), meldung: kundennummer ? `Die Kundennummer „${kundennummer}“ steht nicht im Blatt „${BLATT_KUNDEN}“.` : "Kundennummer fehlt." });
+    if (zeilen.length > 1)
+      fehler.push({ ort: ortK, meldung: `Kundennummer „${kundennummer}“ kommt mehrfach vor (auch in Zeile ${zeilen.slice(1).map((z) => z.nr).join(", ")}).` });
+    if (kunde?.leitwegId && istLeitwegId(kunde.leitwegId) === undefined) ohneLeitweg.add(`${ortK}: „${kunde.leitwegId}“`);
 
     const rechnung = zuRechnung(
       {
         ...leererEntwurf(),
         nummer, datum: alsDatum(w.datum), leistungVon: alsDatum(w.leistungVon), leistungBis: alsDatum(w.leistungBis), faelligAm: alsDatum(w.faelligAm),
-        kunde,
+        kunde: kunde ?? leererEntwurf().kunde,
         rahmen: {
           titel: alsText(w.titel), ort: alsText(w.leistungsort), angebotsnummer: alsText(w.angebotsnummer),
           bestellnummer: alsText(w.bestellnummer), freitext: alsText(w.freitext),
@@ -167,12 +175,14 @@ export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten, kunden
     for (const f of pruefeRechnung(rechnung)) {
       // Eigene Daten kommen von der Webseite und werden dort geprüft.
       if (f.feld.startsWith("verkaeufer.")) continue;
+      const amKunden = f.feld.startsWith("kunde.");
+      if (amKunden && !kunde) continue;
       const position = /^positionen\[(\d+)\]/.exec(f.feld);
       fehler.push({
-        ort: position ? ortP(eigene[Number(position[1])]!.nr) : ortR(nr),
+        ort: position ? ortP(eigene[Number(position[1])]!.nr) : amKunden ? ortK : ortR(nr),
         meldung: f.feld === "positionen" && !eigene.length
           ? `Im Blatt „${BLATT_POSITIONEN}“ gibt es keine Zeile zu dieser Rechnung.`
-          : f.meldung.replace(/^Position \d+: /, ""),
+          : f.meldung.replace(/^(Position \d+|Kunde): /, ""),
       });
     }
     ergebnis.rechnungen.push({ zeile: nr, rechnung, fehler });
@@ -186,6 +196,8 @@ export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten, kunden
         meldung: nummer ? `Zur Rechnungsnummer „${nummer}“ gibt es keine Rechnung.` : "Rechnungsnummer fehlt.",
       });
   }
+  for (const stelle of ohneLeitweg)
+    ergebnis.hinweise.push(`${stelle} hat nicht den Aufbau einer Leitweg-ID und wird als Käuferreferenz übernommen.`);
   if (!kopfzeilen.length) ergebnis.allgemein.push({ ort: BLATT_RECHNUNGEN, meldung: "Die Datei enthält keine Rechnungen." });
   return ergebnis;
 }

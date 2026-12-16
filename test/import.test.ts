@@ -5,27 +5,30 @@ import readXlsx from "read-excel-file/universal";
 import { leererEntwurf, leereStammdaten } from "../src/formular/entwurf.ts";
 import { liesRechnungen, type Blatt, type Zellwert } from "../src/import/einlesen.ts";
 import { packeZip } from "../src/import/zip.ts";
-import { SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN } from "../src/import/spalten.ts";
+import { SPALTEN_KUNDEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN } from "../src/import/spalten.ts";
 
 type Werte<S> = Partial<Record<keyof S, Zellwert>>;
 const tag = (s: string) => new Date(`${s}T00:00:00Z`);
 const zeile = (spalten: object, werte: Record<string, Zellwert>) => Object.keys(spalten).map((k) => werte[k] ?? null);
 const kopf = (spalten: Record<string, { titel: string; pflicht?: boolean }>) => Object.values(spalten).map((s) => s.titel + (s.pflicht ? " *" : ""));
 
-const R = { nummer: "1", datum: tag("2026-03-16"), leistungVon: tag("2026-03-10"), kundeName: "Muster GmbH", strasse: "Weg 1", plz: "01234", ort: "Stadt" };
+const R = { nummer: "1", datum: tag("2026-03-16"), leistungVon: tag("2026-03-10"), kundennummer: "K-1" };
+const K = { kundennummer: "K-1", name: "Muster GmbH", strasse: "Weg 1", plz: "01234", ort: "Stadt" };
 const P = { nummer: "1", bezeichnung: "Workshop", menge: 2, einheit: "Tag", preis: 950 };
 
-function mappe(r: Werte<typeof SPALTEN_RECHNUNGEN>[], p: Werte<typeof SPALTEN_POSITIONEN>[]): Blatt[] {
+function mappe(r: Werte<typeof SPALTEN_RECHNUNGEN>[], p: Werte<typeof SPALTEN_POSITIONEN>[], k: Werte<typeof SPALTEN_KUNDEN>[] = [K]): Blatt[] {
   return [
     { sheet: "Anleitung", data: [["Text"]] },
+    { sheet: "Kunden", data: [kopf(SPALTEN_KUNDEN), ...k.map((w) => zeile(SPALTEN_KUNDEN, w))] },
     { sheet: "Rechnungen", data: [kopf(SPALTEN_RECHNUNGEN), ...r.map((w) => zeile(SPALTEN_RECHNUNGEN, w))] },
     { sheet: "Positionen", data: [kopf(SPALTEN_POSITIONEN), ...p.map((w) => zeile(SPALTEN_POSITIONEN, w))] },
   ];
 }
-const lies = (r: Werte<typeof SPALTEN_RECHNUNGEN>[], p: Werte<typeof SPALTEN_POSITIONEN>[]) => liesRechnungen(mappe(r, p), leereStammdaten());
+const lies = (r: Werte<typeof SPALTEN_RECHNUNGEN>[], p: Werte<typeof SPALTEN_POSITIONEN>[], k?: Werte<typeof SPALTEN_KUNDEN>[]) =>
+  liesRechnungen(mappe(r, p, k), leereStammdaten());
 
 describe("Excel-Import", () => {
-  it("setzt Rechnungen aus beiden Blättern zusammen", () => {
+  it("setzt Rechnungen aus den drei Blättern zusammen", () => {
     const e = lies([R, { ...R, nummer: "2" }], [P, { ...P, nummer: "2", preis: 85.5, einheit: "stunden", menge: 0.1 + 0.2 }, { ...P, bezeichnung: "Fahrt" }]);
     expect(e.allgemein).toEqual([]);
     expect(e.hinweise).toEqual([]);
@@ -36,30 +39,44 @@ describe("Excel-Import", () => {
   });
 
   it("überspringt Beispiel- und Leerzeilen, auch mit Formelergebnissen", () => {
-    const e = lies([{ ...R, nummer: "BEISPIEL" }, { summe: 0 }, R], [{ ...P, nummer: "BEISPIEL" }, { betrag: 0 }, P]);
+    const e = lies([{ ...R, nummer: "BEISPIEL" }, { summe: 0, kundeName: "" }, R], [{ ...P, nummer: "BEISPIEL" }, { betrag: 0 }, P], [{ ...K, kundennummer: "BEISPIEL" }, {}, K]);
     expect(e.allgemein).toEqual([]);
     expect(e.rechnungen.map((x) => x.zeile)).toEqual([4]);
   });
 
   it("versteht Zahlen und Daten in verschiedener Form", () => {
-    const e = lies([{ ...R, nummer: 2026001, datum: "16.3.2026", plz: 1234, land: "Österreich" }, { ...R, plz: 1234 }], [{ ...P, nummer: "2026001", preis: "1.250,50" }, P]);
+    const e = lies(
+      [{ ...R, nummer: 2026001, datum: "16.3.2026", kundennummer: 1001 }, { ...R, kundennummer: "k-2" }],
+      [{ ...P, nummer: "2026001", preis: "1.250,50" }, P],
+      [{ ...K, kundennummer: "1001", plz: 1234, land: "Österreich" }, { ...K, kundennummer: "K-2", plz: 1234 }],
+    );
     expect(e.rechnungen[0]!.rechnung).toMatchObject({ nummer: "2026001", datum: "2026-03-16", kunde: { land: "AT", plz: "1234" } });
     expect(e.rechnungen[0]!.rechnung.positionen[0]!.einzelpreisCent).toBe(125050);
     expect(e.rechnungen[1]!.rechnung.kunde.plz).toBe("01234");
   });
 
-  it("übernimmt Kundendaten aus früheren Zeilen", () => {
-    const knapp = { nummer: "2", datum: R.datum, leistungVon: R.leistungVon, kundeName: R.kundeName, ansprechpartner: "Neu" };
-    const e = lies([{ ...R, ansprechpartner: "Alt", land: "AT" }, knapp, { ...knapp, nummer: "3", kundeName: "Fremd" }], [P, { ...P, nummer: "2" }, { ...P, nummer: "3" }]);
-    expect(e.rechnungen[1]!.rechnung.kunde).toMatchObject({ strasse: "Weg 1", ort: "Stadt", land: "AT", ansprechpartner: "Neu" });
-    expect(e.rechnungen[2]!.fehler.map((f) => f.meldung)).toContain("Kunde: Straße fehlt.");
+  it("nutzt die gespeicherte Kundenliste, das Kundenblatt geht vor", () => {
+    const gespeichert = { ...leererEntwurf().kunde, id: "1", name: "Stammkunde", strasse: "Allee 5", plz: "04109", ort: "Leipzig", land: "DE", kundennummer: "K-9" };
+    const e = liesRechnungen(
+      mappe([{ ...R, kundennummer: "K-9" }, { ...R, nummer: "2" }], [P, { ...P, nummer: "2" }]), leereStammdaten(), [gespeichert, { ...gespeichert, kundennummer: "K-1" }],
+    );
+    expect(e.rechnungen.map((x) => [x.fehler, x.rechnung.kunde.name])).toEqual([[[], "Stammkunde"], [[], "Muster GmbH"]]);
   });
 
-  it("nutzt die Kundenliste für fehlende Anschriften", () => {
-    const kunde = { ...leererEntwurf().kunde, id: "1", name: "Stammkunde", strasse: "Allee 5", plz: "04109", ort: "Leipzig", land: "DE" };
-    const e = liesRechnungen(mappe([{ nummer: "1", datum: R.datum, leistungVon: R.leistungVon, kundeName: "Stammkunde" }], [P]), leereStammdaten(), [kunde]);
-    expect(e.rechnungen[0]!.fehler).toEqual([]);
-    expect(e.rechnungen[0]!.rechnung.kunde).toEqual({ name: "Stammkunde", strasse: "Allee 5", plz: "04109", ort: "Leipzig", land: "DE" });
+  it("nennt Fehler zu Kunden an der richtigen Stelle", () => {
+    const e = lies(
+      ["K-1", "K-7", null, "K-2", "K-3"].map((kundennummer, i) => ({ ...R, nummer: String(i), kundennummer })),
+      [0, 1, 2, 3, 4].map((i) => ({ ...P, nummer: String(i) })),
+      [K, { ...K, kundennummer: "K-2", ort: null }, { ...K, kundennummer: "K-3", leitwegId: "Amt 40", email: "a1@example.org" }, { ...K, kundennummer: "k-1" }, { ...K, kundennummer: "unbenutzt", name: null }],
+    );
+    expect(e.rechnungen.map((x) => x.fehler)).toEqual([
+      [{ ort: "Kunden, Zeile 2", meldung: "Kundennummer „K-1“ kommt mehrfach vor (auch in Zeile 5)." }],
+      [{ ort: "Rechnungen, Zeile 3", meldung: "Die Kundennummer „K-7“ steht nicht im Blatt „Kunden“." }],
+      [{ ort: "Rechnungen, Zeile 4", meldung: "Kundennummer fehlt." }],
+      [{ ort: "Kunden, Zeile 3", meldung: "Ort fehlt." }],
+      [],
+    ]);
+    expect(e.hinweise).toEqual(["Kunden, Zeile 4: „Amt 40“ hat nicht den Aufbau einer Leitweg-ID und wird als Käuferreferenz übernommen."]);
   });
 
   it("nennt Fehler mit Blatt und Zeile", () => {
@@ -83,13 +100,13 @@ describe("Excel-Import", () => {
   });
 
   it("erklärt fehlende Blätter und Spalten und meldet fremde Spalten", () => {
-    expect(liesRechnungen([{ sheet: "Tabelle1", data: [] }], leereStammdaten()).allgemein).toHaveLength(2);
+    expect(liesRechnungen([{ sheet: "Tabelle1", data: [] }], leereStammdaten()).allgemein).toHaveLength(3);
     const m = mappe([R], [P]);
-    m[1]!.data[0]![5] = "Kundin";
+    m[2]!.data[0]![5] = "Kundin";
     const e = liesRechnungen(m, leereStammdaten());
-    expect(e.allgemein[0]!.meldung).toBe("Diese Spalten fehlen: „Kunde“.");
-    m[1]!.data[0]![5] = "Kunde";
-    m[1]!.data[0]!.push("Notiz");
+    expect(e.allgemein[0]!.meldung).toBe("Diese Spalten fehlen: „Kundennummer“.");
+    m[2]!.data[0]![5] = "Kundennummer";
+    m[2]!.data[0]!.push("Notiz");
     expect(liesRechnungen(m, leereStammdaten()).hinweise[0]).toContain("„Notiz“");
   });
 });
@@ -110,7 +127,7 @@ describe("Vorlage", () => {
       rechnungen: [], hinweise: [], allgemein: [{ ort: "Rechnungen", meldung: "Die Datei enthält keine Rechnungen." }],
     });
     // Das Beispiel selbst muss fehlerfrei sein.
-    for (const b of blaetter) for (const z of b.data) if (z[0] === "BEISPIEL") z[0] = "1";
+    for (const b of blaetter) for (const z of b.data) z.forEach((w, i) => w === "BEISPIEL" && (z[i] = "1"));
     const { rechnungen } = liesRechnungen(blaetter, leereStammdaten());
     expect(rechnungen.map((r) => r.fehler)).toEqual([[]]);
   });

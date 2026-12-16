@@ -81,6 +81,9 @@ th:last-child, td:last-child { padding-right: 0; }
 .block { display: block; margin: 0.15rem 0 0; }
 .knopfzeile { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .knopfzeile + .hinweis { margin: 0.75rem 0 0; }
+.auswahl { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1.5rem; margin-bottom: 1rem; }
+.haken { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; }
+.haken input { width: auto; min-height: 0; margin: 0; }
 td { overflow-wrap: break-word; }
 .klein { min-height: 2.25rem; margin-top: 0.4rem; font-size: 0.9rem; }
 td button { min-height: 2.25rem; font-size: 0.9rem; }

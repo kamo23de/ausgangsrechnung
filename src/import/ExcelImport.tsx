@@ -1,11 +1,13 @@
 import { useMemo, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { formatDatum, formatEuro, gesamtbetrag } from "../kern/berechnung.ts";
-import type { Rechnung } from "../kern/modell.ts";
+import { istXRechnung, type Rechnung } from "../kern/modell.ts";
+import { istDatum } from "../kern/pruefung.ts";
+import { Feld } from "../formular/Feld.tsx";
 import type { Stammdaten } from "../formular/entwurf.ts";
 import type { GespeicherterKunde } from "../formular/kunden.ts";
-import { findeKonflikt, type Eintrag } from "../formular/verzeichnis.ts";
-import { alsDatei, erzeugeDatei, erzeugePdf, ladeEinmaligHerunter, type FertigeDatei } from "../formular/pdf.ts";
+import { findeEintrag, findeKonflikt, type Eintrag } from "../formular/verzeichnis.ts";
+import { alsDatei, erzeugeInhalt, erzeugeVorschau, ladeEinmaligHerunter, type FertigeDatei } from "../formular/pdf.ts";
 import { liesRechnungen, type Blatt, type ImportierteRechnung, type Importfehler } from "./einlesen.ts";
 import { packeZip } from "./zip.ts";
 
@@ -13,7 +15,7 @@ interface Props {
   meineDaten: ComponentChildren;
   stammdaten: Stammdaten;
   /** Öffnet und markiert „Meine Daten“, wenn dort etwas fehlt, und meldet dann false. */
-  pruefeMeineDaten: () => boolean;
+  pruefeMeineDaten: (fuer: Rechnung[]) => boolean;
   kunden: GespeicherterKunde[];
   verzeichnis: Eintrag[];
   bestaetigeNummern: (neue: Rechnung[]) => boolean;
@@ -32,15 +34,27 @@ const Fehlerliste = ({ fehler }: { fehler: Importfehler[] }) => (
 const meldungVon = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const mehrzahl = (n: number, eins: string, viele: string) => `${n} ${n === 1 ? eins : viele}`;
 
+const ALLE = "alle";
+/** Jahr des Rechnungsdatums oder "", wenn das Datum nicht lesbar ist */
+const jahrVon = (r: Rechnung) => (istDatum(r.datum) ? r.datum.slice(0, 4) : "");
+
 export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, verzeichnis, bestaetigeNummern, trageEin, zeigeVorschau }: Props) {
   const [datei, setDatei] = useState<{ name: string; blaetter: Blatt[] }>();
+  const [jahrWahl, setJahrWahl] = useState("");
+  const [auchErzeugte, setAuchErzeugte] = useState(false);
   const [arbeitet, setArbeitet] = useState(false);
   const [meldung, setMeldung] = useState("");
   const [misslungen, setMisslungen] = useState<Importfehler[]>([]);
 
   const ergebnis = useMemo(() => datei && liesRechnungen(datei.blaetter, stammdaten, kunden), [datei, stammdaten, kunden]);
-  const gueltig = ergebnis?.rechnungen.filter((r) => !r.fehler.length) ?? [];
-  const fehlerhaft = (ergebnis?.rechnungen.length ?? 0) - gueltig.length;
+  const jahre = [...new Set(ergebnis?.rechnungen.map((r) => jahrVon(r.rechnung)).filter(Boolean))].sort().reverse();
+  // Ohne eigene Wahl gilt das jüngste Jahr. Rechnungen ohne lesbares Datum erscheinen immer, damit ihr Fehler auffällt.
+  const jahr = jahrWahl === ALLE || jahre.includes(jahrWahl) ? jahrWahl : (jahre[0] ?? ALLE);
+  const imJahr = ergebnis?.rechnungen.filter((r) => jahr === ALLE || [jahr, ""].includes(jahrVon(r.rechnung))) ?? [];
+  const fehlerfrei = imJahr.filter((r) => !r.fehler.length);
+  const fehlerhaft = imJahr.length - fehlerfrei.length;
+  const erzeugt = fehlerfrei.filter((r) => findeEintrag(verzeichnis, r.rechnung.nummer)).length;
+  const gueltig = auchErzeugte ? fehlerfrei : fehlerfrei.filter((r) => !findeEintrag(verzeichnis, r.rechnung.nummer));
   const summe = gueltig.reduce((s, r) => s + gesamtbetrag(r.rechnung), 0);
 
   async function waehle(feld: HTMLInputElement) {
@@ -60,11 +74,11 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
   }
 
   async function vorschau(r: ImportierteRechnung) {
-    if (!pruefeMeineDaten()) return;
+    if (!pruefeMeineDaten([r.rechnung])) return;
     setArbeitet(true);
     setMeldung("");
     try {
-      zeigeVorschau(await erzeugeDatei(r.rechnung), r.rechnung);
+      zeigeVorschau(await erzeugeVorschau(r.rechnung), r.rechnung);
     } catch (e) {
       setMeldung(meldungVon(e));
     } finally {
@@ -73,18 +87,19 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
   }
 
   async function allesHerunterladen() {
-    if (!pruefeMeineDaten() || !bestaetigeNummern(gueltig.map((r) => r.rechnung))) return;
+    const auswahl = gueltig.map((r) => r.rechnung);
+    if (!pruefeMeineDaten(auswahl) || !bestaetigeNummern(auswahl)) return;
     setArbeitet(true);
     setMisslungen([]);
-    const erzeugt: Rechnung[] = [];
+    const neue: Rechnung[] = [];
     const fertige: { name: string; inhalt: Uint8Array }[] = [];
     const fehler: Importfehler[] = [];
     try {
       for (const [i, r] of gueltig.entries()) {
         setMeldung(`Rechnung ${i + 1} von ${gueltig.length} wird erzeugt …`);
         try {
-          fertige.push(await erzeugePdf(r.rechnung));
-          erzeugt.push(r.rechnung);
+          fertige.push(await erzeugeInhalt(r.rechnung));
+          neue.push(r.rechnung);
         } catch (e) {
           fehler.push({ ort: `Rechnung ${r.rechnung.nummer}`, meldung: meldungVon(e) });
         }
@@ -92,9 +107,9 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
         await new Promise((weiter) => setTimeout(weiter));
       }
       if (fertige.length) {
-        const name = `${datei!.name.replace(/\.xlsx$/i, "")}_ZUGFeRD.zip`;
+        const name = `${datei!.name.replace(/\.xlsx$/i, "")}${jahr === ALLE ? "" : `_${jahr}`}_Rechnungen.zip`;
         ladeEinmaligHerunter(alsDatei(name, packeZip(fertige), "application/zip"));
-        trageEin(erzeugt);
+        trageEin(neue);
         setMeldung(`${name} mit ${mehrzahl(fertige.length, "Rechnung", "Rechnungen")} wurde erzeugt.`);
       } else {
         setMeldung("Es konnte keine Rechnung erzeugt werden.");
@@ -129,14 +144,25 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
             <h2>Gefundene Rechnungen</h2>
             {ergebnis.hinweise.map((h) => <p key={h} class="hinweis">{h}</p>)}
             {ergebnis.allgemein.length > 0 && <Fehlerliste fehler={ergebnis.allgemein} />}
-            {ergebnis.rechnungen.length > 0 && (
+            {jahre.length > 0 && (
+              <div class="auswahl">
+                <Feld label="Jahr" auswahl={[...jahre.map((j) => [j, j] as const), [ALLE, "Alle Jahre"]]} wert={jahr} setze={setJahrWahl} />
+                {erzeugt > 0 && (
+                  <label class="haken">
+                    <input type="checkbox" checked={auchErzeugte} onChange={(e) => setAuchErzeugte(e.currentTarget.checked)} />
+                    Bereits erzeugte noch einmal erzeugen
+                  </label>
+                )}
+              </div>
+            )}
+            {imJahr.length > 0 && (
               <div class="tabelle">
                 <table>
                   <thead>
                     <tr><th scope="col">Nummer</th><th scope="col">Datum</th><th scope="col">Kunde</th><th scope="col" class="zahl">Betrag</th><th scope="col"><span class="nur-vorlesen">Aktion</span></th></tr>
                   </thead>
                   <tbody>
-                    {ergebnis.rechnungen.map((r) => (
+                    {imJahr.map((r) => (
                       <tr key={r.zeile} class={r.fehler.length ? "fehlerhaft" : ""}>
                         <td>{r.rechnung.nummer || "–"}</td>
                         {r.fehler.length ? (
@@ -149,7 +175,10 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
                             <td>{formatDatum(r.rechnung.datum)}</td>
                             <td>
                               {r.rechnung.kunde.name}
-                              {findeKonflikt(verzeichnis, r.rechnung) && <span class="fehler block">Nummer schon anders verwendet</span>}
+                              {istXRechnung(r.rechnung) && <span class="hinweis block">XRechnung</span>}
+                              {findeKonflikt(verzeichnis, r.rechnung)
+                                ? <span class="fehler block">Weicht von der erzeugten Rechnung mit dieser Nummer ab</span>
+                                : findeEintrag(verzeichnis, r.rechnung.nummer) && <span class="hinweis block">Bereits erzeugt</span>}
                             </td>
                             <td class="zahl">{formatEuro(gesamtbetrag(r.rechnung))}</td>
                             <td class="zahl">
@@ -169,9 +198,12 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
 
       <aside>
         <p class="summe">
-          <span>{mehrzahl(gueltig.length, "gültige Rechnung", "gültige Rechnungen")}</span>
+          <span>{mehrzahl(gueltig.length, "Rechnung", "Rechnungen")}{" "}im Download{""}</span>
           <output>{formatEuro(summe)}</output>
         </p>
+        {erzeugt > 0 && !auchErzeugte && (
+          <p class="hinweis">{erzeugt === 1 ? "1 bereits erzeugte Rechnung wird" : `${erzeugt} bereits erzeugte Rechnungen werden`} übersprungen.</p>
+        )}
         {fehlerhaft > 0 && (
           <p class="fehler">
             {mehrzahl(fehlerhaft, "Rechnung hat", "Rechnungen haben")} Fehler und {fehlerhaft === 1 ? "fehlt" : "fehlen"} im Download.

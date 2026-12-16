@@ -1,8 +1,8 @@
-import { EINHEITEN, HINWEIS_KLEINUNTERNEHMER, type Anschrift, type Kunde, type Position, type Rechnung } from "./modell.ts";
+import { EINHEITEN, HINWEIS_KLEINUNTERNEHMER, istXRechnung, type Anschrift, type Kunde, type Position, type Rechnung } from "./modell.ts";
 import { centAlsDezimal, formatLeistung, gesamtbetrag, positionsbetrag } from "./berechnung.ts";
 
 /**
- * Erzeugt das CII-XML im Profil EN 16931. Die Reihenfolge der Elemente ist durch
+ * Erzeugt das CII-XML im Profil EN 16931, für Behörden in der Ausprägung XRechnung 3.0. Die Reihenfolge der Elemente ist durch
  * das Schema vorgegeben. BT-/BG-Nummern verweisen auf die Felder der Norm.
  */
 
@@ -79,7 +79,10 @@ const kaeufer = (k: Kunde) =>
     text("ram:Name", k.name),
     kontakt({ ansprechpartner: k.ansprechpartner }),
     anschrift(k),
-    eAdresse(k.email),
+    // BT-49: Ohne E-Mail dient die Leitweg-ID selbst als elektronische Adresse (Schema 0204).
+    k.leitwegId && !k.email?.trim()
+      ? gruppe("ram:URIUniversalCommunication", text("ram:URIID", k.leitwegId, ' schemeID="0204"'))
+      : eAdresse(k.email),
     steuerId(ohneLeerzeichen(k.ustIdNr), "VA"),
   );
 
@@ -128,6 +131,7 @@ function bemerkungen(r: Rechnung): string {
 
 export function erzeugeXml(r: Rechnung): string {
   const summe = centAlsDezimal(gesamtbetrag(r));
+  const xrechnung = istXRechnung(r);
   const mehrtaegig = r.leistungBis !== undefined && r.leistungBis !== r.leistungVon;
 
   return (
@@ -137,7 +141,11 @@ export function erzeugeXml(r: Rechnung): string {
     ` xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">` +
     gruppe(
       "rsm:ExchangedDocumentContext",
-      gruppe("ram:GuidelineSpecifiedDocumentContextParameter", text("ram:ID", "urn:cen.eu:en16931:2017")),
+      xrechnung && gruppe("ram:BusinessProcessSpecifiedDocumentContextParameter", text("ram:ID", "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0")),
+      gruppe(
+        "ram:GuidelineSpecifiedDocumentContextParameter",
+        text("ram:ID", `urn:cen.eu:en16931:2017${xrechnung ? "#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0" : ""}`),
+      ),
     ) +
     gruppe(
       "rsm:ExchangedDocument",
@@ -151,6 +159,7 @@ export function erzeugeXml(r: Rechnung): string {
       ...r.positionen.map(position),
       gruppe(
         "ram:ApplicableHeaderTradeAgreement",
+        text("ram:BuyerReference", r.kunde.leitwegId),
         verkaeufer(r),
         kaeufer(r.kunde),
         gruppe("ram:BuyerOrderReferencedDocument", text("ram:IssuerAssignedID", r.rahmen?.bestellnummer)),

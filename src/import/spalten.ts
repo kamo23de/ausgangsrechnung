@@ -10,11 +10,26 @@ export interface Spalte {
   beispiel: string | number;
 }
 
+export const BLATT_KUNDEN = "Kunden";
 export const BLATT_RECHNUNGEN = "Rechnungen";
 export const BLATT_POSITIONEN = "Positionen";
 
-/** Zeilen mit dieser Rechnungsnummer zeigen nur das Format und werden nicht eingelesen. */
+/** Zeilen mit dieser Nummer in der ersten Spalte zeigen nur das Format und werden nicht eingelesen. */
 export const BEISPIEL_NUMMER = "BEISPIEL";
+
+// Die erste Spalte jedes Blatts ist sein Schlüssel.
+export const SPALTEN_KUNDEN = {
+  kundennummer: { titel: "Kundennummer", pflicht: true, art: "text", breite: 17, beispiel: BEISPIEL_NUMMER },
+  name: { titel: "Name", pflicht: true, art: "text", breite: 30, beispiel: "Stadt Beispielstadt" },
+  ansprechpartner: { titel: "Ansprechperson", art: "text", breite: 20, beispiel: "Kim Muster" },
+  strasse: { titel: "Straße", pflicht: true, art: "text", breite: 24, beispiel: "Beispielstraße 25" },
+  plz: { titel: "PLZ", pflicht: true, art: "text", breite: 9, beispiel: "01234" },
+  ort: { titel: "Ort", pflicht: true, art: "text", breite: 18, beispiel: "Beispielstadt" },
+  land: { titel: "Land", art: "land", breite: 14, beispiel: "Deutschland" },
+  email: { titel: "E-Mail", art: "text", breite: 26, beispiel: "rechnung@example.org" },
+  ustIdNr: { titel: "USt-IdNr.", art: "text", breite: 15, beispiel: "" },
+  leitwegId: { titel: "Leitweg-ID", art: "text", breite: 26, beispiel: "04011000-1234512345-06" },
+} as const satisfies Record<string, Spalte>;
 
 export const SPALTEN_RECHNUNGEN = {
   nummer: { titel: "Rechnungsnummer", pflicht: true, art: "text", breite: 18, beispiel: BEISPIEL_NUMMER },
@@ -22,15 +37,8 @@ export const SPALTEN_RECHNUNGEN = {
   leistungVon: { titel: "Leistungsdatum", pflicht: true, art: "datum", breite: 17, beispiel: "2026-03-10" },
   leistungBis: { titel: "Leistungsende", art: "datum", breite: 15, beispiel: "2026-03-11" },
   faelligAm: { titel: "Fällig am", art: "datum", breite: 12, beispiel: "2026-03-30" },
-  kundeName: { titel: "Kunde", pflicht: true, art: "text", breite: 28, beispiel: "Muster GmbH" },
-  ansprechpartner: { titel: "Ansprechperson", art: "text", breite: 20, beispiel: "Kim Muster" },
-  strasse: { titel: "Straße", pflicht: true, art: "text", breite: 24, beispiel: "Beispielstraße 25" },
-  plz: { titel: "PLZ", pflicht: true, art: "text", breite: 9, beispiel: "01234" },
-  ort: { titel: "Ort", pflicht: true, art: "text", breite: 18, beispiel: "Beispielstadt" },
-  land: { titel: "Land", art: "land", breite: 14, beispiel: "Deutschland" },
-  email: { titel: "E-Mail", art: "text", breite: 26, beispiel: "rechnung@example.org" },
-  kundennummer: { titel: "Kundennummer", art: "text", breite: 15, beispiel: "K-1001" },
-  ustIdNr: { titel: "USt-IdNr.", art: "text", breite: 15, beispiel: "" },
+  kundennummer: { titel: "Kundennummer", pflicht: true, art: "text", breite: 17, beispiel: BEISPIEL_NUMMER },
+  kundeName: { titel: "Kunde", art: "formel", breite: 28, beispiel: "" },
   titel: { titel: "Titel", art: "text", breite: 34, beispiel: "Workshop „Moderation“" },
   leistungsort: { titel: "Leistungsort", art: "text", breite: 22, beispiel: "Beispielstadt" },
   angebotsnummer: { titel: "Angebotsnummer", art: "text", breite: 17, beispiel: "A-2026-014" },

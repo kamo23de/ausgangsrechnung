@@ -12,7 +12,7 @@ export interface Stammdaten {
 
 export interface KundeEntwurf {
   name: string; ansprechpartner: string; strasse: string; plz: string; ort: string; land: string;
-  kundennummer: string; ustIdNr: string; email: string;
+  kundennummer: string; ustIdNr: string; email: string; leitwegId: string;
 }
 
 export interface RahmenEntwurf {
@@ -46,7 +46,7 @@ export const leerePosition = (): PositionEntwurf => ({
 
 export const leererEntwurf = (heute = heutigesDatum()): Entwurf => ({
   nummer: "", datum: heute, leistungVon: "", leistungBis: "", faelligAm: "",
-  kunde: { name: "", ansprechpartner: "", strasse: "", plz: "", ort: "", land: "DE", kundennummer: "", ustIdNr: "", email: "" },
+  kunde: { name: "", ansprechpartner: "", strasse: "", plz: "", ort: "", land: "DE", kundennummer: "", ustIdNr: "", email: "", leitwegId: "" },
   rahmen: { titel: "", ort: "", angebotsnummer: "", bestellnummer: "", freitext: "" },
   positionen: [leerePosition()],
 });

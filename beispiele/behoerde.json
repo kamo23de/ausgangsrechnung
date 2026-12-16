@@ -1,0 +1,65 @@
+{
+  "nummer": "2026-002",
+  "datum": "2026-12-16",
+  "leistungVon": "2026-12-08",
+  "leistungBis": "2026-12-09",
+  "faelligAm": "2026-12-30",
+  "verkaeufer": {
+    "name": "Alex Beispiel",
+    "strasse": "Musterweg 1",
+    "plz": "12345",
+    "ort": "Musterstadt",
+    "land": "DE",
+    "steuernummer": "12/345/67890",
+    "ansprechpartner": "Alex Beispiel",
+    "email": "alex@example.com",
+    "telefon": "+49 30 000000",
+    "iban": "DE89 3704 0044 0532 0130 00",
+    "bank": "Musterbank"
+  },
+  "kunde": {
+    "name": "Stadt Beispielstadt, Volkshochschule",
+    "ansprechpartner": "Kim Muster",
+    "kundennummer": "K-2001",
+    "strasse": "Beispielstraße 25",
+    "plz": "54321",
+    "ort": "Beispielhausen",
+    "land": "DE",
+    "email": "rechnung@example.org",
+    "leitwegId": "04011000-1234512345-06"
+  },
+  "rahmen": {
+    "titel": "Workshop „Agiles Arbeiten im Team“",
+    "ort": "Beispielhausen, Seminarraum 2",
+    "angebotsnummer": "A-2026-014",
+    "freitext": "Vielen Dank für die gute Zusammenarbeit.",
+    "bestellnummer": "B-4711"
+  },
+  "positionen": [
+    {
+      "bezeichnung": "Durchführung Workshop",
+      "beschreibung": "Zwei Tage vor Ort, bis zu 12 Teilnehmende",
+      "menge": 2,
+      "einheit": "Tag",
+      "einzelpreisCent": 95000
+    },
+    {
+      "bezeichnung": "Vorbereitung und Abstimmung",
+      "menge": 3.5,
+      "einheit": "Stunde",
+      "einzelpreisCent": 8500
+    },
+    {
+      "bezeichnung": "Seminarunterlagen",
+      "menge": 12,
+      "einheit": "Stück",
+      "einzelpreisCent": 1495
+    },
+    {
+      "bezeichnung": "Fahrtkosten",
+      "menge": 184,
+      "einheit": "Kilometer",
+      "einzelpreisCent": 30
+    }
+  ]
+}

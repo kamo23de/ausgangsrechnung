@@ -6,7 +6,10 @@ export function Vorschau({ datei, herunterladen, schliesse }: { datei: FertigeDa
   useEffect(() => {
     if (!datei) return;
     dialog.current?.showModal();
-    return () => URL.revokeObjectURL(datei.url);
+    return () => {
+      URL.revokeObjectURL(datei.url);
+      if (datei.ansichtUrl) URL.revokeObjectURL(datei.ansichtUrl);
+    };
   }, [datei]);
 
   return (
@@ -18,7 +21,7 @@ export function Vorschau({ datei, herunterladen, schliesse }: { datei: FertigeDa
             <button type="button" class="haupt" onClick={herunterladen}>Herunterladen</button>
             <button type="button" onClick={() => dialog.current?.close()}>Schließen</button>
           </div>
-          <iframe src={datei.url} title="Vorschau der Rechnung" />
+          <iframe src={datei.ansichtUrl ?? datei.url} title="Vorschau der Rechnung" />
         </>
       )}
     </dialog>

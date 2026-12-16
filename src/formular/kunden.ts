@@ -4,7 +4,7 @@ export interface GespeicherterKunde extends KundeEntwurf {
   id: string;
 }
 
-const FELDER = ["name", "ansprechpartner", "strasse", "plz", "ort", "land", "kundennummer", "ustIdNr", "email"] as const;
+const FELDER = ["name", "ansprechpartner", "strasse", "plz", "ort", "land", "kundennummer", "ustIdNr", "email", "leitwegId"] as const;
 
 export const ohneId = (k: GespeicherterKunde): KundeEntwurf =>
   Object.fromEntries(FELDER.map((f) => [f, k[f]])) as unknown as KundeEntwurf;

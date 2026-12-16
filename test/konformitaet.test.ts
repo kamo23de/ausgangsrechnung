@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { check } from "@stafyniaksacha/facturx";
 import beispiel from "../beispiele/workshop.json" with { type: "json" };
-import { EINHEITEN, erzeugeRechnung, erzeugeXml, type Einheit, type Rechnung } from "../src/kern/index.ts";
+import { EINHEITEN, erzeugeRechnung, erzeugeXml, istLeitwegId, pruefeRechnung, type Einheit, type Rechnung } from "../src/kern/index.ts";
 import { schriften } from "../scripts/schriften.ts";
-import { pruefeDatei } from "../scripts/pruefer.ts";
+import { pruefeDatei, pruefeXRechnung } from "../scripts/pruefer.ts";
 
 const basis = beispiel as Rechnung;
 const faelle: Record<string, (r: Rechnung) => void> = {
@@ -44,7 +44,7 @@ describe("Konformität (offizielle Regeln und veraPDF)", () => {
   it.each(Object.entries(faelle))("%s", async (_name, aendere) => {
     const r = structuredClone(basis);
     aendere(r);
-    const { xml, schema, regeln, regelnGeprueft, pdfa, gueltig } = await pruefeDatei(await erzeugeRechnung(r, schriften));
+    const { xml, schema, regeln, regelnGeprueft, pdfa, gueltig } = await pruefeDatei((await erzeugeRechnung(r, schriften)).inhalt);
     expect({ schema, regeln, pdfa }).toEqual({ schema: [], regeln: [], pdfa: [] });
     expect(regelnGeprueft).toBe(true);
     expect(gueltig).toBe(true);
@@ -63,4 +63,51 @@ describe("Konformität (offizielle Regeln und veraPDF)", () => {
     const ohneNummer = await pruefe(xml.replace(/<rsm:ExchangedDocument><ram:ID>[^<]+<\/ram:ID>/, "<rsm:ExchangedDocument>"));
     expect(ohneNummer.valid).toBe(false);
   });
+});
+
+describe("XRechnung (offizielle KoSIT-Regeln)", () => {
+  const behoerde = (aendere: (r: Rechnung) => void = () => {}) => {
+    const r = structuredClone(basis);
+    r.kunde.leitwegId = "04011000-1234512345-06";
+    aendere(r);
+    return r;
+  };
+  // Ohne E-Mail des Kunden und ohne Rahmendaten greifen andere Regeln als im Regelfall.
+  const varianten: Record<string, (r: Rechnung) => void> = {
+    ...Object.fromEntries(Object.entries(faelle).filter(([name]) => name !== "nur Pflichtangaben")),
+    "ohne E-Mail, ohne Rahmendaten": (r) => {
+      delete r.kunde.email;
+      delete r.rahmen;
+    },
+    "eigene Käuferreferenz": (r) => void (r.kunde.leitwegId = "Amt 40 / 2026"),
+  };
+  it.each(Object.entries(varianten))("%s", async (_name, aendere) => {
+    const { name, inhalt, typ } = await erzeugeRechnung(behoerde(aendere), schriften);
+    expect([name, typ]).toEqual(["XRechnung_2026-001.xml", "application/xml"]);
+    expect(await pruefeXRechnung(inhalt)).toEqual({ szenario: "EN16931 XRechnung (CII)", schema: [], regeln: [], gueltig: true });
+  });
+
+  it("Gegenprobe: der Prüfer erkennt Fehler", async () => {
+    const xml = erzeugeXml(behoerde());
+    const ohneReferenz = await pruefeXRechnung(xml.replace(/<ram:BuyerReference>.*?<\/ram:BuyerReference>/, ""));
+    expect(ohneReferenz.gueltig).toBe(false);
+    expect(ohneReferenz.regeln.join()).toContain("BR-DE-15");
+    const ohneTelefon = await pruefeXRechnung(xml.replace(/<ram:TelephoneUniversalCommunication>.*?<\/ram:TelephoneUniversalCommunication>/, ""));
+    expect(ohneTelefon.regeln.join()).toContain("BR-DE-6");
+  });
+
+  it("verlangt die zusätzlichen Angaben schon vor dem Erzeugen", async () => {
+    const r = behoerde((x) => {
+      delete x.verkaeufer.telefon;
+      delete x.verkaeufer.ansprechpartner;
+      x.verkaeufer.email = "kein-at";
+      x.kunde.leitwegId = "04011000-1234512345-07";
+    });
+    expect(pruefeRechnung(r).map((f) => f.feld)).toEqual(["kunde.leitwegId", "verkaeufer.ansprechpartner", "verkaeufer.telefon", "verkaeufer.email"]);
+    delete r.kunde.leitwegId;
+    expect(pruefeRechnung(r)).toEqual([]);
+  });
+
+  it.each([["04011000-1234512345-06", true], ["991-33333TEST-33", true], ["991-33333TEST-34", false], ["Amt 40", undefined]])("Leitweg-ID %s: %s", (id, ok) =>
+    expect(istLeitwegId(id)).toBe(ok));
 });

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { pruefeRechnung } from "../kern/pruefung.ts";
 import { ExcelImport } from "../import/ExcelImport.tsx";
-import type { Rechnung } from "../kern/modell.ts";
+import { istXRechnung, type Rechnung } from "../kern/modell.ts";
 import { formatDatum, formatEuro } from "../kern/berechnung.ts";
 import { DatenAnsicht } from "./DatenAnsicht.tsx";
 import { heutigesDatum, leererEntwurf, zuRechnung, type Stammdaten } from "./entwurf.ts";
@@ -13,6 +13,13 @@ import { lade, speichere } from "./speicher.ts";
 import { useAblage } from "./useAblage.ts";
 import { findeKonflikt, verzeichne } from "./verzeichnis.ts";
 import { Vorschau } from "./Vorschau.tsx";
+
+/** Fehler in „Meine Daten“. Für XRechnung sind dort mehr Angaben Pflicht. */
+function pruefeStammdaten(s: Stammdaten, fuerBehoerde: boolean) {
+  const leer = leererEntwurf();
+  const entwurf = { ...leer, kunde: { ...leer.kunde, leitwegId: fuerBehoerde ? "-" : "" } };
+  return pruefeRechnung(zuRechnung(entwurf, s)).filter((f) => f.feld.startsWith("verkaeufer."));
+}
 
 const ANSICHTEN = [["#rechnung", "Einzelne Rechnung"], ["#excel", "Excel-Import"], ["#daten", "Daten"]] as const;
 
@@ -32,17 +39,17 @@ export function App() {
     return () => removeEventListener("hashchange", wechsle);
   }, []);
 
-  const fehler = useMemo(
-    () => pruefeRechnung(zuRechnung(leererEntwurf(), stammdaten)).filter((f) => f.feld.startsWith("verkaeufer.")),
-    [stammdaten],
-  );
+  const [fuerBehoerde, setFuerBehoerde] = useState(false);
+  const fehler = useMemo(() => pruefeStammdaten(stammdaten, fuerBehoerde), [stammdaten, fuerBehoerde]);
   // Beim ersten Besuch offen; später nur noch auf Wunsch oder bei Fehlern
   const [offen, setOffen] = useState(fehler.length > 0);
   const aktiv = ANSICHTEN.find(([ziel]) => ziel === ansicht)?.[0] ?? "#rechnung";
   const excel = aktiv === "#excel";
 
-  function pruefeMeineDaten(): boolean {
-    if (!fehler.length) return true;
+  function pruefeMeineDaten(fuer: Rechnung[]): boolean {
+    const behoerde = fuer.some(istXRechnung);
+    setFuerBehoerde(behoerde);
+    if (!pruefeStammdaten(stammdaten, behoerde).length) return true;
     setZeigeFehler(true);
     setOffen(true);
     setTimeout(() => document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(), 50);
@@ -76,7 +83,7 @@ export function App() {
     <>
       <header>
         <h1>Ausgangsrechnung</h1>
-        <p>ZUGFeRD-Rechnungen für Kleinunternehmer. Alle Eingaben bleiben in diesem Browser.</p>
+        <p>ZUGFeRD und XRechnung für Kleinunternehmer. Alle Eingaben bleiben in diesem Browser.</p>
         <nav aria-label="Ansicht">
           {ANSICHTEN.map(([ziel, text]) => (
             <a key={ziel} href={ziel} aria-current={ziel === aktiv ? "page" : undefined}>{text}</a>
@@ -111,6 +118,7 @@ export function App() {
             zeigeFehler={zeigeFehler}
             setZeigeFehler={setZeigeFehler}
             oeffneMeineDaten={() => setOffen(true)}
+            setFuerBehoerde={setFuerBehoerde}
             kunden={kunden}
             aendereKunden={aendereKunden}
             verzeichnis={rechnungen}

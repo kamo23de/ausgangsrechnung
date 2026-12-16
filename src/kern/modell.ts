@@ -29,6 +29,8 @@ export interface Kunde extends Anschrift {
   kundennummer?: string;
   ustIdNr?: string;
   email?: string;
+  /** Leitweg-ID oder andere Käuferreferenz (BT-10). Ist sie gesetzt, entsteht eine XRechnung. */
+  leitwegId?: string;
 }
 
 /** Rahmendaten zum Auftrag, z. B. einem Workshop. */
@@ -72,6 +74,9 @@ export interface Rechnung {
   rahmen?: Rahmendaten;
   positionen: Position[];
 }
+
+/** Behörden erhalten eine XRechnung (reines XML), alle anderen eine ZUGFeRD-PDF. */
+export const istXRechnung = (r: Rechnung): boolean => Boolean(r.kunde.leitwegId?.trim());
 
 export const HINWEIS_KLEINUNTERNEHMER =
   "Steuerbefreiung für Kleinunternehmer gemäß § 19 UStG – es wird keine Umsatzsteuer berechnet.";
