@@ -1,7 +1,10 @@
 import { useMemo, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { formatDatum, formatEuro, gesamtbetrag } from "../kern/berechnung.ts";
+import type { Rechnung } from "../kern/modell.ts";
 import type { Stammdaten } from "../formular/entwurf.ts";
+import type { GespeicherterKunde } from "../formular/kunden.ts";
+import { findeKonflikt, type Eintrag } from "../formular/verzeichnis.ts";
 import { alsDatei, erzeugeDatei, erzeugePdf, ladeEinmaligHerunter, type FertigeDatei } from "../formular/pdf.ts";
 import { liesRechnungen, type Blatt, type ImportierteRechnung, type Importfehler } from "./einlesen.ts";
 import { packeZip } from "./zip.ts";
@@ -11,7 +14,11 @@ interface Props {
   stammdaten: Stammdaten;
   /** Öffnet und markiert „Meine Daten“, wenn dort etwas fehlt, und meldet dann false. */
   pruefeMeineDaten: () => boolean;
-  zeigeVorschau: (d: FertigeDatei) => void;
+  kunden: GespeicherterKunde[];
+  verzeichnis: Eintrag[];
+  bestaetigeNummern: (neue: Rechnung[]) => boolean;
+  trageEin: (neue: Rechnung[]) => void;
+  zeigeVorschau: (d: FertigeDatei, r: Rechnung) => void;
 }
 
 const Fehlerliste = ({ fehler }: { fehler: Importfehler[] }) => (
@@ -25,13 +32,13 @@ const Fehlerliste = ({ fehler }: { fehler: Importfehler[] }) => (
 const meldungVon = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const mehrzahl = (n: number, eins: string, viele: string) => `${n} ${n === 1 ? eins : viele}`;
 
-export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, zeigeVorschau }: Props) {
+export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, verzeichnis, bestaetigeNummern, trageEin, zeigeVorschau }: Props) {
   const [datei, setDatei] = useState<{ name: string; blaetter: Blatt[] }>();
   const [arbeitet, setArbeitet] = useState(false);
   const [meldung, setMeldung] = useState("");
   const [misslungen, setMisslungen] = useState<Importfehler[]>([]);
 
-  const ergebnis = useMemo(() => datei && liesRechnungen(datei.blaetter, stammdaten), [datei, stammdaten]);
+  const ergebnis = useMemo(() => datei && liesRechnungen(datei.blaetter, stammdaten, kunden), [datei, stammdaten, kunden]);
   const gueltig = ergebnis?.rechnungen.filter((r) => !r.fehler.length) ?? [];
   const fehlerhaft = (ergebnis?.rechnungen.length ?? 0) - gueltig.length;
   const summe = gueltig.reduce((s, r) => s + gesamtbetrag(r.rechnung), 0);
@@ -57,7 +64,7 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, zeigeVor
     setArbeitet(true);
     setMeldung("");
     try {
-      zeigeVorschau(await erzeugeDatei(r.rechnung));
+      zeigeVorschau(await erzeugeDatei(r.rechnung), r.rechnung);
     } catch (e) {
       setMeldung(meldungVon(e));
     } finally {
@@ -66,9 +73,10 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, zeigeVor
   }
 
   async function allesHerunterladen() {
-    if (!pruefeMeineDaten()) return;
+    if (!pruefeMeineDaten() || !bestaetigeNummern(gueltig.map((r) => r.rechnung))) return;
     setArbeitet(true);
     setMisslungen([]);
+    const erzeugt: Rechnung[] = [];
     const fertige: { name: string; inhalt: Uint8Array }[] = [];
     const fehler: Importfehler[] = [];
     try {
@@ -76,6 +84,7 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, zeigeVor
         setMeldung(`Rechnung ${i + 1} von ${gueltig.length} wird erzeugt …`);
         try {
           fertige.push(await erzeugePdf(r.rechnung));
+          erzeugt.push(r.rechnung);
         } catch (e) {
           fehler.push({ ort: `Rechnung ${r.rechnung.nummer}`, meldung: meldungVon(e) });
         }
@@ -85,6 +94,7 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, zeigeVor
       if (fertige.length) {
         const name = `${datei!.name.replace(/\.xlsx$/i, "")}_ZUGFeRD.zip`;
         ladeEinmaligHerunter(alsDatei(name, packeZip(fertige), "application/zip"));
+        trageEin(erzeugt);
         setMeldung(`${name} mit ${mehrzahl(fertige.length, "Rechnung", "Rechnungen")} wurde erzeugt.`);
       } else {
         setMeldung("Es konnte keine Rechnung erzeugt werden.");
@@ -137,7 +147,10 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, zeigeVor
                         ) : (
                           <>
                             <td>{formatDatum(r.rechnung.datum)}</td>
-                            <td>{r.rechnung.kunde.name}</td>
+                            <td>
+                              {r.rechnung.kunde.name}
+                              {findeKonflikt(verzeichnis, r.rechnung) && <span class="fehler block">Nummer schon anders verwendet</span>}
+                            </td>
                             <td class="zahl">{formatEuro(gesamtbetrag(r.rechnung))}</td>
                             <td class="zahl">
                               <button type="button" disabled={arbeitet} onClick={() => vorschau(r)} aria-label={`Vorschau von Rechnung ${r.rechnung.nummer}`}>Vorschau</button>

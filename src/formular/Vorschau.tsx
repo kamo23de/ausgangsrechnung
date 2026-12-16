@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
-import { ladeHerunter, type FertigeDatei } from "./pdf.ts";
+import type { FertigeDatei } from "./pdf.ts";
 
-export function Vorschau({ datei, schliesse }: { datei: FertigeDatei | undefined; schliesse: () => void }) {
+export function Vorschau({ datei, herunterladen, schliesse }: { datei: FertigeDatei | undefined; herunterladen: () => void; schliesse: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!datei) return;
@@ -15,7 +15,7 @@ export function Vorschau({ datei, schliesse }: { datei: FertigeDatei | undefined
         <>
           <div class="dialogkopf">
             <strong>{datei.name}</strong>
-            <button type="button" class="haupt" onClick={() => ladeHerunter(datei)}>Herunterladen</button>
+            <button type="button" class="haupt" onClick={herunterladen}>Herunterladen</button>
             <button type="button" onClick={() => dialog.current?.close()}>Schließen</button>
           </div>
           <iframe src={datei.url} title="Vorschau der Rechnung" />

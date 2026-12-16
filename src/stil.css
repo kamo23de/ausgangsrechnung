@@ -78,6 +78,11 @@ th { text-align: left; font-size: 0.9rem; font-weight: 600; color: var(--leise);
 th, td { padding: 0.6rem 0.75rem 0.6rem 0; border-bottom: 1px solid var(--linie); vertical-align: baseline; }
 th:last-child, td:last-child { padding-right: 0; }
 .zahl { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.block { display: block; margin: 0.15rem 0 0; }
+.knopfzeile { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.knopfzeile + .hinweis { margin: 0.75rem 0 0; }
+td { overflow-wrap: break-word; }
+.klein { min-height: 2.25rem; margin-top: 0.4rem; font-size: 0.9rem; }
 td button { min-height: 2.25rem; font-size: 0.9rem; }
 .fehlerliste { margin: 0.35rem 0 0; padding-left: 1.1rem; font-size: 0.9rem; color: var(--fehler); }
 .karte > .fehlerliste { margin-bottom: 1rem; }

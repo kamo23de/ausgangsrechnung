@@ -1,22 +1,29 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { pruefeRechnung } from "../kern/pruefung.ts";
 import { ExcelImport } from "../import/ExcelImport.tsx";
-import { leererEntwurf, zuRechnung, type Stammdaten } from "./entwurf.ts";
+import type { Rechnung } from "../kern/modell.ts";
+import { formatDatum, formatEuro } from "../kern/berechnung.ts";
+import { DatenAnsicht } from "./DatenAnsicht.tsx";
+import { heutigesDatum, leererEntwurf, zuRechnung, type Stammdaten } from "./entwurf.ts";
 import { EinzelRechnung } from "./EinzelRechnung.tsx";
 import { MeineDaten } from "./MeineDaten.tsx";
 import { kurzeMeldung } from "./meldung.ts";
-import type { FertigeDatei } from "./pdf.ts";
-import { ladeStammdaten, speichere } from "./speicher.ts";
+import { ladeHerunter, type FertigeDatei } from "./pdf.ts";
+import { lade, speichere } from "./speicher.ts";
+import { useAblage } from "./useAblage.ts";
+import { findeKonflikt, verzeichne } from "./verzeichnis.ts";
 import { Vorschau } from "./Vorschau.tsx";
 
-const ANSICHTEN = [["#rechnung", "Einzelne Rechnung"], ["#excel", "Excel-Import"]] as const;
+const ANSICHTEN = [["#rechnung", "Einzelne Rechnung"], ["#excel", "Excel-Import"], ["#daten", "Daten"]] as const;
 
 export function App() {
   const [ansicht, setAnsicht] = useState(location.hash);
-  const [stammdaten, setStammdaten] = useState<Stammdaten>(ladeStammdaten);
+  const [stammdaten, setStammdaten] = useState<Stammdaten>(() => lade("stammdaten"));
   const [zeigeFehler, setZeigeFehler] = useState(false);
   const [gespeichert, setGespeichert] = useState(true);
-  const [vorschau, setVorschau] = useState<FertigeDatei>();
+  const [vorschau, setVorschau] = useState<{ datei: FertigeDatei; rechnung: Rechnung }>();
+  const [kunden, aendereKunden] = useAblage("kunden", setGespeichert);
+  const [rechnungen, aendereRechnungen] = useAblage("rechnungen", setGespeichert);
 
   useEffect(() => setGespeichert(speichere("stammdaten", stammdaten)), [stammdaten]);
   useEffect(() => {
@@ -31,7 +38,8 @@ export function App() {
   );
   // Beim ersten Besuch offen; später nur noch auf Wunsch oder bei Fehlern
   const [offen, setOffen] = useState(fehler.length > 0);
-  const excel = ansicht === "#excel";
+  const aktiv = ANSICHTEN.find(([ziel]) => ziel === ansicht)?.[0] ?? "#rechnung";
+  const excel = aktiv === "#excel";
 
   function pruefeMeineDaten(): boolean {
     if (!fehler.length) return true;
@@ -40,6 +48,19 @@ export function App() {
     setTimeout(() => document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(), 50);
     return false;
   }
+
+  /** Fragt nach, wenn eine Nummer schon für eine andere Rechnung vergeben ist. */
+  function bestaetigeNummern(neue: Rechnung[]): boolean {
+    const konflikte = neue.flatMap((r) => findeKonflikt(rechnungen, r) ?? []);
+    if (!konflikte.length) return true;
+    const zeilen = konflikte.slice(0, 5).map((k) => `${k.nummer}: ${formatDatum(k.datum)}, ${k.kunde}, ${formatEuro(k.betragCent)}`);
+    if (konflikte.length > 5) zeilen.push(`und ${konflikte.length - 5} weitere`);
+    return confirm(
+      `${konflikte.length === 1 ? "Diese Rechnungsnummer wurde" : "Diese Rechnungsnummern wurden"} bereits für eine andere Rechnung verwendet:\n\n` +
+        `${zeilen.join("\n")}\n\nJede Nummer darf nur einmal vergeben werden. Trotzdem erzeugen und den alten Eintrag ersetzen?`,
+    );
+  }
+  const trageEin = (neue: Rechnung[]) => aendereRechnungen((alt) => verzeichne(alt, neue, heutigesDatum()));
 
   const meineDaten = (
     <MeineDaten
@@ -58,7 +79,7 @@ export function App() {
         <p>ZUGFeRD-Rechnungen für Kleinunternehmer. Alle Eingaben bleiben in diesem Browser.</p>
         <nav aria-label="Ansicht">
           {ANSICHTEN.map(([ziel, text]) => (
-            <a key={ziel} href={ziel} aria-current={(ziel === "#excel") === excel ? "page" : undefined}>{text}</a>
+            <a key={ziel} href={ziel} aria-current={ziel === aktiv ? "page" : undefined}>{text}</a>
           ))}
         </nav>
       </header>
@@ -70,10 +91,19 @@ export function App() {
           meineDaten={excel && meineDaten}
           stammdaten={stammdaten}
           pruefeMeineDaten={pruefeMeineDaten}
-          zeigeVorschau={setVorschau}
+          kunden={kunden}
+          verzeichnis={rechnungen}
+          bestaetigeNummern={bestaetigeNummern}
+          trageEin={trageEin}
+          zeigeVorschau={(datei, rechnung) => setVorschau({ datei, rechnung })}
         />
       </main>
-      {!excel && (
+      {aktiv === "#daten" && (
+        <main>
+          <DatenAnsicht kunden={kunden} rechnungen={rechnungen} aendereKunden={aendereKunden} aendereRechnungen={aendereRechnungen} />
+        </main>
+      )}
+      {aktiv === "#rechnung" && (
         <main>
           <EinzelRechnung
             meineDaten={meineDaten}
@@ -81,12 +111,25 @@ export function App() {
             zeigeFehler={zeigeFehler}
             setZeigeFehler={setZeigeFehler}
             oeffneMeineDaten={() => setOffen(true)}
-            zeigeVorschau={setVorschau}
+            kunden={kunden}
+            aendereKunden={aendereKunden}
+            verzeichnis={rechnungen}
+            bestaetigeNummern={bestaetigeNummern}
+            trageEin={trageEin}
+            zeigeVorschau={(datei, rechnung) => setVorschau({ datei, rechnung })}
             setGespeichert={setGespeichert}
           />
         </main>
       )}
-      <Vorschau datei={vorschau} schliesse={() => setVorschau(undefined)} />
+      <Vorschau
+        datei={vorschau?.datei}
+        herunterladen={() => {
+          if (!vorschau || !bestaetigeNummern([vorschau.rechnung])) return;
+          ladeHerunter(vorschau.datei);
+          trageEin([vorschau.rechnung]);
+        }}
+        schliesse={() => setVorschau(undefined)}
+      />
     </>
   );
 }

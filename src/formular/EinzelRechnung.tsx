@@ -1,14 +1,16 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { EINHEITEN, type Einheit } from "../kern/modell.ts";
-import { formatEuro, positionsbetrag } from "../kern/berechnung.ts";
+import { EINHEITEN, type Einheit, type Rechnung } from "../kern/modell.ts";
+import { formatDatum, formatEuro, positionsbetrag } from "../kern/berechnung.ts";
 import { pruefeRechnung } from "../kern/pruefung.ts";
 import { kurzeMeldung } from "./meldung.ts";
 import {
   faelligkeit, leerePosition, leererEntwurf, leseCent, leseZahl, zuRechnung,
   type Entwurf, type PositionEntwurf, type Stammdaten,
 } from "./entwurf.ts";
-import { ladeEntwurf, speichere } from "./speicher.ts";
+import { findeKunde, istUnveraendert, ohneId, speichereKunde, type GespeicherterKunde } from "./kunden.ts";
+import { lade, speichere } from "./speicher.ts";
+import { findeEintrag, naechsteNummer, type Eintrag } from "./verzeichnis.ts";
 import { erzeugeDatei, ladeEinmaligHerunter, type FertigeDatei } from "./pdf.ts";
 import { LAENDER } from "./laender.ts";
 import { Abschnitt, Feld } from "./Feld.tsx";
@@ -30,12 +32,20 @@ interface Props {
   zeigeFehler: boolean;
   setZeigeFehler: (zeige: boolean) => void;
   oeffneMeineDaten: () => void;
-  zeigeVorschau: (d: FertigeDatei) => void;
+  kunden: GespeicherterKunde[];
+  aendereKunden: (fn: (alt: GespeicherterKunde[]) => GespeicherterKunde[]) => void;
+  verzeichnis: Eintrag[];
+  bestaetigeNummern: (neue: Rechnung[]) => boolean;
+  trageEin: (neue: Rechnung[]) => void;
+  zeigeVorschau: (d: FertigeDatei, r: Rechnung) => void;
   setGespeichert: (ok: boolean) => void;
 }
 
-export function EinzelRechnung({ meineDaten, stammdaten, zeigeFehler, setZeigeFehler, oeffneMeineDaten, zeigeVorschau, setGespeichert }: Props) {
-  const [entwurf, setEntwurf] = useState<Entwurf>(ladeEntwurf);
+export function EinzelRechnung({
+  meineDaten, stammdaten, zeigeFehler, setZeigeFehler, oeffneMeineDaten, kunden, aendereKunden,
+  verzeichnis, bestaetigeNummern, trageEin, zeigeVorschau, setGespeichert,
+}: Props) {
+  const [entwurf, setEntwurf] = useState<Entwurf>(() => lade("entwurf"));
   const [arbeitet, setArbeitet] = useState(false);
   const [meldung, setMeldung] = useState("");
   const formular = useRef<HTMLFormElement>(null);
@@ -47,6 +57,11 @@ export function EinzelRechnung({ meineDaten, stammdaten, zeigeFehler, setZeigeFe
   const fehler = useMemo(() => pruefeRechnung(rechnung), [rechnung]);
   const fehlerZu = (feld: string) => (zeigeFehler ? kurzeMeldung(fehler, feld) : undefined);
   const summe = entwurf.positionen.reduce((s, p) => s + (betrag(p) || 0), 0);
+
+  const vorschlag = entwurf.nummer ? "" : naechsteNummer(verzeichnis, entwurf.datum);
+  const vergeben = findeEintrag(verzeichnis, entwurf.nummer);
+  const bekannt = findeKunde(kunden, entwurf.kunde);
+  const setzeNummer = (nummer: string) => setEntwurf((e) => ({ ...e, nummer }));
 
   // Bausteine für die Felder der einzelnen Bereiche
   const kopf = (k: "nummer" | "datum" | "leistungVon" | "leistungBis") => ({
@@ -97,13 +112,17 @@ export function EinzelRechnung({ meineDaten, stammdaten, zeigeFehler, setZeigeFe
 
   const herunterladen = () =>
     erzeuge((d) => {
+      if (!bestaetigeNummern([rechnung])) return;
       ladeEinmaligHerunter(d);
+      trageEin([rechnung]);
       setMeldung(`${d.name} wurde erzeugt.`);
     });
 
   function neueRechnung() {
     if (!confirm("Neue Rechnung beginnen? Die aktuellen Eingaben werden gelöscht, deine eigenen Daten bleiben.")) return;
-    setEntwurf(leererEntwurf());
+    const leer = leererEntwurf();
+    // Ein Muster gibt es erst, wenn schon eine Rechnung erzeugt wurde.
+    setEntwurf({ ...leer, nummer: verzeichnis.length ? naechsteNummer(verzeichnis, leer.datum) : "" });
     setZeigeFehler(false);
   }
 
@@ -115,7 +134,13 @@ export function EinzelRechnung({ meineDaten, stammdaten, zeigeFehler, setZeigeFe
           {meineDaten}
 
           <Abschnitt titel="Rechnung">
-            <Feld label="Rechnungsnummer" pflicht {...kopf("nummer")} />
+            <Feld
+              label="Rechnungsnummer"
+              pflicht
+              {...kopf("nummer")}
+              hinweis={vergeben && `Am ${formatDatum(vergeben.erzeugtAm)} erzeugt für ${vergeben.kunde}, ${formatEuro(vergeben.betragCent)}.`}
+              zusatz={vorschlag && <button type="button" class="klein" onClick={() => setzeNummer(vorschlag)}>{vorschlag} übernehmen</button>}
+            />
             <Feld label="Rechnungsdatum" pflicht {...kopf("datum")} eingabe={datumsfeld} />
             <Feld label="Leistungsdatum oder Beginn" pflicht {...kopf("leistungVon")} eingabe={datumsfeld} />
             <Feld label="Ende der Leistung" hinweis="Nur bei mehrtägigen Leistungen" {...kopf("leistungBis")} eingabe={datumsfeld} />
@@ -130,6 +155,18 @@ export function EinzelRechnung({ meineDaten, stammdaten, zeigeFehler, setZeigeFe
           </Abschnitt>
 
           <Abschnitt titel="Kunde">
+            {kunden.length > 0 && (
+              <Feld
+                label="Aus der Kundenliste"
+                klasse="breit"
+                auswahl={[["", "Kunde auswählen …"], ...kunden.map((k) => [k.id, k.ort ? `${k.name}, ${k.ort}` : k.name] as const)]}
+                wert={kunden.find((k) => istUnveraendert(k, entwurf.kunde))?.id ?? ""}
+                setze={(id) => {
+                  const k = kunden.find((g) => g.id === id);
+                  if (k) setEntwurf((e) => ({ ...e, kunde: ohneId(k) }));
+                }}
+              />
+            )}
             <Feld label="Name oder Firma" pflicht klasse="breit" {...kunde("name")} />
             <Feld label="Ansprechperson" {...kunde("ansprechpartner")} />
             <Feld label="Kundennummer" {...kunde("kundennummer")} />
@@ -144,6 +181,13 @@ export function EinzelRechnung({ meineDaten, stammdaten, zeigeFehler, setZeigeFe
             />
             <Feld label="E-Mail" {...kunde("email")} eingabe={{ type: "email" }} />
             <Feld label="USt-IdNr." {...kunde("ustIdNr")} />
+            {entwurf.kunde.name.trim() && !(bekannt && istUnveraendert(bekannt, entwurf.kunde)) && (
+              <div class="breit">
+                <button type="button" class="klein" onClick={() => aendereKunden((alt) => speichereKunde(alt, entwurf.kunde))}>
+                  {bekannt ? `Änderungen an ${bekannt.name} speichern` : "Kunde speichern"}
+                </button>
+              </div>
+            )}
           </Abschnitt>
 
           <Abschnitt titel="Auftrag oder Workshop">
@@ -224,7 +268,7 @@ export function EinzelRechnung({ meineDaten, stammdaten, zeigeFehler, setZeigeFe
           </p>
           <p class="hinweis">Ohne Umsatzsteuer nach § 19 UStG. Der Hinweis steht automatisch auf der Rechnung.</p>
           <button type="button" class="haupt" disabled={arbeitet} onClick={herunterladen}>Rechnung herunterladen</button>
-          <button type="button" disabled={arbeitet} onClick={() => erzeuge(zeigeVorschau)}>Vorschau</button>
+          <button type="button" disabled={arbeitet} onClick={() => erzeuge((d) => zeigeVorschau(d, rechnung))}>Vorschau</button>
           <button type="button" onClick={neueRechnung}>Neue Rechnung</button>
           <p role="status" class={zeigeFehler && fehler.length ? "fehler" : "hinweis"}>{arbeitet ? "Wird erzeugt …" : meldung}</p>
         </aside>

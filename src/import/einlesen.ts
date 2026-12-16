@@ -1,6 +1,7 @@
 import { EINHEITEN, type Einheit, type Rechnung } from "../kern/modell.ts";
 import { pruefeRechnung } from "../kern/pruefung.ts";
 import { leererEntwurf, zuRechnung, type Entwurf, type Stammdaten } from "../formular/entwurf.ts";
+import { ohneId, type GespeicherterKunde } from "../formular/kunden.ts";
 import { LAENDER } from "../formular/laender.ts";
 import { BEISPIEL_NUMMER, BLATT_POSITIONEN, BLATT_RECHNUNGEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte } from "./spalten.ts";
 
@@ -102,7 +103,7 @@ function liesBlatt<S extends Record<string, Spalte>>(
 }
 
 /** Setzt aus beiden Blättern vollständige Rechnungen zusammen und prüft jede. */
-export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten): Importergebnis {
+export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten, kundenliste: GespeicherterKunde[] = []): Importergebnis {
   const ergebnis: Importergebnis = { rechnungen: [], allgemein: [], hinweise: [] };
   const kopfzeilen = liesBlatt(blaetter, BLATT_RECHNUNGEN, SPALTEN_RECHNUNGEN, ergebnis);
   const positionszeilen = liesBlatt(blaetter, BLATT_POSITIONEN, SPALTEN_POSITIONEN, ergebnis);
@@ -112,7 +113,12 @@ export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten): Impor
   const ortP = (nr: number) => `${BLATT_POSITIONEN}, Zeile ${nr}`;
   const anzahl = Map.groupBy(kopfzeilen, (z) => alsText(z.werte.nummer));
   const positionen = Map.groupBy(positionszeilen, (z) => alsText(z.werte.nummer));
+  // Bekannte Anschriften: zuerst die Kundenliste, dann überschrieben durch vollständige Zeilen der Datei
   const kunden = new Map<string, Entwurf["kunde"]>();
+  for (const [name, gleichnamige] of Map.groupBy(kundenliste, (k) => k.name)) {
+    // Bei mehreren Kunden gleichen Namens wäre die Wahl geraten.
+    if (gleichnamige.length === 1) kunden.set(name, ohneId(gleichnamige[0]!));
+  }
 
   for (const { nr, werte: w } of kopfzeilen) {
     const fehler: Importfehler[] = [];

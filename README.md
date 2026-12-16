@@ -10,7 +10,7 @@ Die Anwendung läuft vollständig im Browser; Rechnungsdaten verlassen den Rechn
 - [x] **Etappe 1:** Rechnungskern (Modell, Prüfung, XML, PDF/A-3)
 - [x] **Etappe 2:** Webformular mit Vorschau und Download
 - [x] **Etappe 3:** Excel-Import mit ZIP-Ausgabe
-- [ ] **Etappe 4:** Kundenliste, fortlaufende Nummern, Datensicherung
+- [x] **Etappe 4:** GiroCode, Kundenliste, fortlaufende Nummern, Datensicherung
 - [ ] **Etappe 5:** optional XRechnung, Storno und Korrektur
 
 ## Befehle
@@ -38,7 +38,7 @@ Schlägt ein Test fehl, bleibt die bisherige Fassung online.
 
 `src/import/` liest die Excel-Datei. Die Spalten stehen in `spalten.ts`, daraus entsteht auch die Vorlage.
 
-Eigene Daten und der aktuelle Entwurf liegen im `localStorage` des Browsers. Sie sind an Browser und Adresse gebunden und
+Eigene Daten, Kundenliste, Liste der erzeugten Rechnungen und der aktuelle Entwurf liegen im `localStorage` des Browsers. Sie sind an Browser und Adresse gebunden und
 gehen verloren, wenn die Websitedaten gelöscht werden.
 
 Jede Testrechnung wird mit fremden Werkzeugen geprüft: XML-Schema und Geschäftsregeln von Factur-X 1.09 / ZUGFeRD 2.5

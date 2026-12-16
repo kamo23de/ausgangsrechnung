@@ -66,7 +66,7 @@ const anleitung = [
   absatz("Gut zu wissen", { fontWeight: "bold", fontSize: 13 }),
   absatz("Spalten mit * sind Pflicht. Graue Spalten rechnen von selbst, dort bitte nichts eintragen."),
   absatz("Die kursiven Zeilen mit der Nummer BEISPIEL zeigen nur das Format. Sie werden nicht eingelesen und können gelöscht werden."),
-  absatz("Schreibst du einem Kunden mehrmals, genügt ab der zweiten Rechnung der gleiche Name in der Spalte „Kunde“. Bleiben Straße, PLZ und Ort leer, werden die Kundendaten aus der früheren Zeile übernommen."),
+  absatz("Schreibst du einem Kunden mehrmals, genügt ab der zweiten Rechnung der gleiche Name in der Spalte „Kunde“. Bleiben Straße, PLZ und Ort leer, werden die Kundendaten aus der früheren Zeile übernommen. Das geht auch mit Kunden, die du auf der Webseite gespeichert hast."),
   absatz("„Leistungsende“ ist nur für mehrtägige Leistungen gedacht."),
   absatz("Bleibt „Fällig am“ leer, gilt dein Zahlungsziel von der Webseite."),
   absatz("Deine eigenen Daten wie Anschrift, Steuernummer und IBAN stehen nicht hier, sondern auf der Webseite unter „Meine Daten“."),

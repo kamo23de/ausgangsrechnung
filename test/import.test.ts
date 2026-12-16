@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { unzipSync } from "fflate";
 import readXlsx from "read-excel-file/universal";
-import { leereStammdaten } from "../src/formular/entwurf.ts";
+import { leererEntwurf, leereStammdaten } from "../src/formular/entwurf.ts";
 import { liesRechnungen, type Blatt, type Zellwert } from "../src/import/einlesen.ts";
 import { packeZip } from "../src/import/zip.ts";
 import { SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN } from "../src/import/spalten.ts";
@@ -53,6 +53,13 @@ describe("Excel-Import", () => {
     const e = lies([{ ...R, ansprechpartner: "Alt", land: "AT" }, knapp, { ...knapp, nummer: "3", kundeName: "Fremd" }], [P, { ...P, nummer: "2" }, { ...P, nummer: "3" }]);
     expect(e.rechnungen[1]!.rechnung.kunde).toMatchObject({ strasse: "Weg 1", ort: "Stadt", land: "AT", ansprechpartner: "Neu" });
     expect(e.rechnungen[2]!.fehler.map((f) => f.meldung)).toContain("Kunde: Straße fehlt.");
+  });
+
+  it("nutzt die Kundenliste für fehlende Anschriften", () => {
+    const kunde = { ...leererEntwurf().kunde, id: "1", name: "Stammkunde", strasse: "Allee 5", plz: "04109", ort: "Leipzig", land: "DE" };
+    const e = liesRechnungen(mappe([{ nummer: "1", datum: R.datum, leistungVon: R.leistungVon, kundeName: "Stammkunde" }], [P]), leereStammdaten(), [kunde]);
+    expect(e.rechnungen[0]!.fehler).toEqual([]);
+    expect(e.rechnungen[0]!.rechnung.kunde).toEqual({ name: "Stammkunde", strasse: "Allee 5", plz: "04109", ort: "Leipzig", land: "DE" });
   });
 
   it("nennt Fehler mit Blatt und Zeile", () => {

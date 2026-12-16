@@ -12,10 +12,12 @@ interface FeldProps {
   /** Auswahlmöglichkeiten; macht aus dem Feld ein Auswahlfeld */
   auswahl?: readonly (readonly [wert: string, text: string])[];
   klasse?: string;
+  /** Steht unter dem Feld, z. B. ein Knopf */
+  zusatz?: ComponentChildren;
   eingabe?: InputHTMLAttributes<HTMLInputElement>;
 }
 
-export function Feld({ label, wert, setze, fehler, hinweis, pflicht, mehrzeilig, auswahl, klasse = "", eingabe }: FeldProps) {
+export function Feld({ label, wert, setze, fehler, hinweis, pflicht, mehrzeilig, auswahl, klasse = "", zusatz, eingabe }: FeldProps) {
   const id = useId();
   const gemeinsam = {
     id,
@@ -44,6 +46,7 @@ export function Feld({ label, wert, setze, fehler, hinweis, pflicht, mehrzeilig,
       {(fehler || hinweis) && (
         <p id={`${id}-info`} class={fehler ? "fehler" : "hinweis"}>{fehler ?? hinweis}</p>
       )}
+      {zusatz}
     </div>
   );
 }
