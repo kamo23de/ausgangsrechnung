@@ -1,0 +1,26 @@
+{
+  "name": "ausgangsrechnung",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "beispiel": "node scripts/beispiel.ts"
+  },
+  "dependencies": {
+    "@cantoo/fontkit": "^2.0.12",
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@expo-google-fonts/source-sans-3": "^0.4.2"
+  },
+  "devDependencies": {
+    "@stafyniaksacha/facturx": "^0.6.1",
+    "@types/node": "^26.6.12",
+    "@typfolio/verapdf-wasm": "^0.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

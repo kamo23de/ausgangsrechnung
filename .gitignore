@@ -1,0 +1,8 @@
+node_modules/
+dist/
+ausgabe/
+.DS_Store
+# Echte Rechnungsdaten gehören nicht ins Repository
+*.xlsx
+*.pdf
+daten/
