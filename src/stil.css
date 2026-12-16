@@ -1,0 +1,80 @@
+:root {
+  --grund: light-dark(#f4f5f3, #17191a);
+  --flaeche: light-dark(#fff, #202325);
+  --text: light-dark(#1b1f20, #e8eae8);
+  --leise: light-dark(#59615f, #a3aba8);
+  --linie: light-dark(#cfd4d1, #3d4345);
+  --feldrand: light-dark(#858e8a, #747d7a);
+  --akzent: light-dark(#17594a, #7fcdb7);
+  --auf-akzent: light-dark(#fff, #10241e);
+  --fehler: light-dark(#a8261c, #ff9d91);
+  color-scheme: light dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--grund); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+#app { max-width: 70rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+h1 { margin: 0; font-size: 1.6rem; }
+header p { margin: 0.25rem 0 1.5rem; color: var(--leise); }
+
+.seite { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 2rem; align-items: start; }
+.eingaben { display: grid; gap: 1.25rem; min-width: 0; }
+
+fieldset, details { margin: 0; padding: 1.25rem; min-width: 0; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche); }
+fieldset { padding-top: 0; }
+legend { float: left; width: 100%; padding: 1.1rem 0 0.9rem; font-weight: 650; font-size: 1.1rem; }
+legend + * { clear: both; }
+summary { cursor: pointer; font-weight: 650; font-size: 1.1rem; }
+summary span { margin-left: 0.5rem; font-weight: 400; font-size: 1rem; color: var(--leise); }
+details fieldset { border: 0; padding: 0; }
+details legend { font-size: 1rem; }
+
+.raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem 1rem; }
+.breit { grid-column: 1 / -1; }
+.feld { min-width: 0; }
+label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; }
+input, select, textarea, button { font: inherit; color: inherit; }
+input, select, textarea {
+  width: 100%; min-height: 2.5rem; padding: 0.4rem 0.6rem;
+  border: 1px solid var(--feldrand); border-radius: 5px; background: var(--flaeche);
+}
+textarea { resize: vertical; }
+[aria-invalid="true"] { border-color: var(--fehler); box-shadow: inset 0 0 0 1px var(--fehler); }
+:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+.hinweis, .fehler { margin: 0.3rem 0 0; font-size: 0.85rem; color: var(--leise); }
+.fehler { color: var(--fehler); }
+
+button { min-height: 2.5rem; padding: 0.4rem 0.9rem; border: 1px solid var(--feldrand); border-radius: 5px; background: var(--flaeche); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--akzent); }
+button:disabled { opacity: 0.45; cursor: default; }
+.haupt { border-color: var(--akzent); background: var(--akzent); color: var(--auf-akzent); font-weight: 600; }
+
+.positionen { list-style: none; margin: 0 0 1rem; padding: 0; }
+.positionen li { padding: 1rem 0; border-top: 1px solid var(--linie); }
+.position { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) minmax(0, 1fr) minmax(6rem, auto); gap: 0.9rem 1rem; }
+.voll { grid-column: 1 / -1; }
+.betrag { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; line-height: 2.5rem; white-space: nowrap; }
+.betrag span { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; line-height: 1.45; font-weight: 400; }
+.aktionen { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+.aktionen button { min-height: 2.25rem; font-size: 0.9rem; }
+
+aside { position: sticky; top: 1.25rem; display: grid; gap: 0.6rem; }
+.summe { margin: 0; }
+.summe span { display: block; color: var(--leise); }
+.summe output { font-size: 1.75rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+aside .hinweis { margin: 0 0 0.4rem; }
+
+dialog { width: min(60rem, 94vw); height: 92vh; padding: 0; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche); color: inherit; }
+dialog[open] { display: flex; flex-direction: column; }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+.dialogkopf { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.75rem 1rem; }
+.dialogkopf strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+
+@media (max-width: 52rem) {
+  .seite { grid-template-columns: minmax(0, 1fr); }
+  aside { position: static; }
+}
+@media (max-width: 34rem) {
+  .raster { grid-template-columns: minmax(0, 1fr); }
+  .position { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

@@ -6,7 +6,7 @@ Die Anwendung läuft vollständig im Browser; Rechnungsdaten verlassen den Rechn
 ## Stand
 
 - [x] **Etappe 1:** Rechnungskern (Modell, Prüfung, XML, PDF/A-3)
-- [ ] **Etappe 2:** Webformular
+- [x] **Etappe 2:** Webformular mit Vorschau und Download
 - [ ] **Etappe 3:** Excel-Import mit ZIP-Ausgabe
 - [ ] **Etappe 4:** Kundenliste, fortlaufende Nummern, Datensicherung
 - [ ] **Etappe 5:** optional XRechnung, Storno und Korrektur
@@ -26,6 +26,10 @@ Benötigt Node.js ab Version 24.
 ## Aufbau
 
 `src/kern/` enthält die gesamte Fachlogik ohne Bezug zur Oberfläche. Formular und Excel-Import nutzen beide `erzeugeRechnung()`.
+`src/formular/` enthält die Oberfläche (Preact). `entwurf.ts` übersetzt die eingetippten Werte in eine Rechnung.
+
+Eigene Daten und der aktuelle Entwurf liegen im `localStorage` des Browsers. Sie sind an Browser und Adresse gebunden und
+gehen verloren, wenn die Websitedaten gelöscht werden.
 
 Jede Testrechnung wird mit fremden Werkzeugen geprüft: XML-Schema und Geschäftsregeln von Factur-X 1.09 / ZUGFeRD 2.5
 (`@stafyniaksacha/facturx`) sowie PDF/A-3b (veraPDF als `@typfolio/verapdf-wasm`). Beide sind reine Entwicklungswerkzeuge
@@ -33,6 +37,7 @@ und nicht Teil der ausgelieferten Webseite.
 
 ## Entscheidungen
 
+- **Zahleneingabe** ist deutsch: „1.250“ sind eintausendzweihundertfünfzig, „85.5“ gilt als 85,50.
 - **Beträge** werden in ganzen Cent gerechnet, jede Position wird kaufmännisch gerundet.
 - **Steuer:** Kategorie „E“ mit 0 % und Hinweis auf § 19 UStG.
 - **Verkäuferkennung (BT-29):** Ohne USt-IdNr. steht hier die Steuernummer, weil Regel BR-CO-26 eine Kennung verlangt.
