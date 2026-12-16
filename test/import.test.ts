@@ -4,6 +4,8 @@ import { unzipSync } from "fflate";
 import readXlsx from "read-excel-file/universal";
 import { leererEntwurf, leereStammdaten } from "../src/formular/entwurf.ts";
 import { liesRechnungen, type Blatt, type Zellwert } from "../src/import/einlesen.ts";
+import { gesamtbetrag } from "../src/kern/berechnung.ts";
+import { verzeichne } from "../src/formular/verzeichnis.ts";
 import { packeZip } from "../src/import/zip.ts";
 import { SPALTEN_KUNDEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN } from "../src/import/spalten.ts";
 
@@ -108,6 +110,50 @@ describe("Excel-Import", () => {
     m[2]!.data[0]![5] = "Kundennummer";
     m[2]!.data[0]!.push("Notiz");
     expect(liesRechnungen(m, leereStammdaten()).hinweise[0]).toContain("„Notiz“");
+  });
+});
+
+describe("Storno und Korrektur im Import", () => {
+  const D = tag("2026-04-01");
+  const storno = { nummer: "2", datum: D, stornoZu: "1" };
+  const kurz = (e: ReturnType<typeof lies>) => e.rechnungen.map((x) => [x.rechnung.nummer, x.fehler.map((f) => f.meldung), gesamtbetrag(x.rechnung), x.rechnung.bezug]);
+
+  it("liest Rechnung, Storno und Korrektur in beliebiger Reihenfolge", () => {
+    const e = lies([{ ...storno, freitext: "Falscher Preis" }, R, { ...R, nummer: "3", datum: D, ersetzt: "1" }], [P, { ...P, nummer: "3", preis: 900 }]);
+    expect(e.allgemein).toEqual([]);
+    expect(kurz(e)).toEqual([
+      ["2", [], -190000, { art: "storno", nummer: "1", datum: "2026-03-16" }],
+      ["1", [], 190000, undefined],
+      ["3", [], 180000, { art: "korrektur", nummer: "1", datum: "2026-03-16" }],
+    ]);
+    expect(e.rechnungen[0]!.rechnung).toMatchObject({ kunde: { name: "Muster GmbH" }, rahmen: { freitext: "Grund: Falscher Preis" } });
+  });
+
+  it("storniert, was erzeugt wurde, nicht was jetzt in der Datei steht", () => {
+    const verzeichnis = verzeichne([], lies([R], [P]).rechnungen.map((r) => r.rechnung), "2026-03-16");
+    const m = mappe([R, storno], [{ ...P, preis: 1 }], [{ ...K, strasse: "Neuer Weg 9" }]);
+    const s = liesRechnungen(m, leereStammdaten(), [], verzeichnis).rechnungen[1]!;
+    expect(s.fehler).toEqual([]);
+    expect([gesamtbetrag(s.rechnung), s.rechnung.kunde.strasse]).toEqual([-190000, "Weg 1"]);
+  });
+
+  it("erklärt Fehler", () => {
+    const e = lies(
+      [R, storno, { ...storno, nummer: "3" }, { ...storno, nummer: "4", stornoZu: "99" }, { ...storno, nummer: "5", stornoZu: "2" },
+        { ...R, nummer: "6", ersetzt: "7" }, { ...R, nummer: "7" }, { ...storno, nummer: "8", stornoZu: "7", datum: tag("2026-01-01") }, { ...R, nummer: "9", ersetzt: "6" }],
+      ["1", "6", "7", "8", "9"].map((nummer) => ({ ...P, nummer })),
+    );
+    expect(e.rechnungen.map((x) => x.fehler.map((f) => f.meldung))).toEqual([
+      [],
+      ["Rechnung „1“ wird mehrfach storniert."],
+      ["Rechnung „1“ wird mehrfach storniert."],
+      ["Die zu stornierende Rechnung „99“ ist nicht bekannt."],
+      ["„2“ ist selbst ein Storno."],
+      [],
+      [],
+      ["Ein Storno braucht keine Zeilen im Blatt „Positionen“. Die Positionen kommen aus Rechnung 7.", "Rechnungsdatum liegt vor dem Datum der ursprünglichen Rechnung."],
+      ["Die ersetzte Rechnung „6“ ist noch nicht storniert."],
+    ]);
   });
 });
 

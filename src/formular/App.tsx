@@ -107,7 +107,15 @@ export function App() {
       </main>
       {aktiv === "#daten" && (
         <main>
-          <DatenAnsicht kunden={kunden} rechnungen={rechnungen} aendereKunden={aendereKunden} aendereRechnungen={aendereRechnungen} />
+          <DatenAnsicht
+            stammdaten={stammdaten}
+            bestaetigeNummern={bestaetigeNummern}
+            trageEin={trageEin}
+            kunden={kunden}
+            rechnungen={rechnungen}
+            aendereKunden={aendereKunden}
+            aendereRechnungen={aendereRechnungen}
+          />
         </main>
       )}
       {aktiv === "#rechnung" && (

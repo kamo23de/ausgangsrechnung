@@ -1,7 +1,8 @@
-import { EINHEITEN, type Einheit, type Rechnung } from "../kern/modell.ts";
+import { EINHEITEN, istStorno, storniere, type Bezug, type Einheit, type Rechnung } from "../kern/modell.ts";
 import { istLeitwegId, pruefeRechnung } from "../kern/pruefung.ts";
 import { leererEntwurf, zuRechnung, type Entwurf, type Stammdaten } from "../formular/entwurf.ts";
 import { ohneId, type GespeicherterKunde } from "../formular/kunden.ts";
+import { findeEintrag, findeFolge, type Eintrag } from "../formular/verzeichnis.ts";
 import { LAENDER } from "../formular/laender.ts";
 import {
   BEISPIEL_NUMMER, BLATT_KUNDEN, BLATT_POSITIONEN, BLATT_RECHNUNGEN,
@@ -111,13 +112,16 @@ function alsKunde(w: Zeile<typeof SPALTEN_KUNDEN>["werte"]): Entwurf["kunde"] {
   const kunde = {
     kundennummer: alsText(w.kundennummer), name: alsText(w.name), ansprechpartner: alsText(w.ansprechpartner), strasse: alsText(w.strasse),
     plz: alsText(w.plz), ort: alsText(w.ort), land: alsLand(w.land), email: alsText(w.email), ustIdNr: alsText(w.ustIdNr), leitwegId: alsText(w.leitwegId),
+    lieferantennummer: alsText(w.lieferantennummer),
   };
   // Als Zahl gespeicherte PLZ verlieren die führende Null.
   return typeof w.plz === "number" && kunde.land === "DE" ? { ...kunde, plz: kunde.plz.padStart(5, "0") } : kunde;
 }
 
 /** Setzt aus den drei Blättern vollständige Rechnungen zusammen und prüft jede. */
-export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten, kundenliste: GespeicherterKunde[] = []): Importergebnis {
+export function liesRechnungen(
+  blaetter: Blatt[], stammdaten: Stammdaten, kundenliste: GespeicherterKunde[] = [], verzeichnis: Eintrag[] = [],
+): Importergebnis {
   const ergebnis: Importergebnis = { rechnungen: [], allgemein: [], hinweise: [] };
   const kundenzeilen = liesBlatt(blaetter, BLATT_KUNDEN, SPALTEN_KUNDEN, ergebnis);
   const kopfzeilen = liesBlatt(blaetter, BLATT_RECHNUNGEN, SPALTEN_RECHNUNGEN, ergebnis);
@@ -134,9 +138,34 @@ export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten, kunden
   const gespeichert = new Map(kundenliste.map((k) => [vergleichbar(k.kundennummer), ohneId(k)]));
   const ohneLeitweg = new Set<string>();
 
-  for (const { nr, werte: w } of kopfzeilen) {
+  /** Fehler, die jede Zeile im Blatt „Rechnungen“ haben kann */
+  function nummernfehler(nr: number, wert: Zellwert): Importfehler[] {
+    const nummer = alsText(wert);
     const fehler: Importfehler[] = [];
+    if (wert instanceof Date)
+      fehler.push({ ort: ortR(nr), meldung: "Excel hat die Rechnungsnummer in ein Datum umgewandelt. Bitte die Zelle als Text formatieren und neu eingeben." });
+    const doppelt = nummer ? anzahl.get(nummer)!.filter((z) => z.nr !== nr) : [];
+    if (doppelt.length)
+      fehler.push({ ort: ortR(nr), meldung: `Rechnungsnummer „${nummer}“ kommt mehrfach vor (auch in Zeile ${doppelt.map((z) => z.nr).join(", ")}).` });
+    return fehler;
+  }
+  const stornozeilen = kopfzeilen.filter((z) => alsText(z.werte.stornoZu));
+  const stornosZu = Map.groupBy(stornozeilen, (z) => alsText(z.werte.stornoZu));
+
+  /** Bezug einer korrigierten Rechnung auf die stornierte, die sie ersetzt */
+  function liesErsetzt(nr: number, nummer: string, fehler: Importfehler[]): Bezug | undefined {
+    if (!nummer) return undefined;
+    const datum = findeEintrag(verzeichnis, nummer)?.datum ?? alsDatum(anzahl.get(nummer)?.[0]?.werte.datum);
+    if (!datum) fehler.push({ ort: ortR(nr), meldung: `Die ersetzte Rechnung „${nummer}“ ist nicht bekannt.` });
+    else if (!stornosZu.has(nummer) && !findeFolge(verzeichnis, nummer, "storno"))
+      fehler.push({ ort: ortR(nr), meldung: `Die ersetzte Rechnung „${nummer}“ ist noch nicht storniert.` });
+    return { art: "korrektur", nummer, datum };
+  }
+
+  for (const { nr, werte: w } of kopfzeilen) {
+    if (alsText(w.stornoZu)) continue;
     const nummer = alsText(w.nummer);
+    const fehler = nummernfehler(nr, w.nummer);
     const eigene = nummer ? (positionen.get(nummer) ?? []) : [];
 
     const kundennummer = alsText(w.kundennummer);
@@ -166,15 +195,14 @@ export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten, kunden
       stammdaten,
     );
 
-    if (w.nummer instanceof Date)
-      fehler.push({ ort: ortR(nr), meldung: "Excel hat die Rechnungsnummer in ein Datum umgewandelt. Bitte die Zelle als Text formatieren und neu eingeben." });
-    const doppelt = nummer ? anzahl.get(nummer)!.filter((z) => z.nr !== nr) : [];
-    if (doppelt.length)
-      fehler.push({ ort: ortR(nr), meldung: `Rechnungsnummer „${nummer}“ kommt mehrfach vor (auch in Zeile ${doppelt.map((z) => z.nr).join(", ")}).` });
+    const bezug = liesErsetzt(nr, alsText(w.ersetzt), fehler);
+    if (bezug) rechnung.bezug = bezug;
 
     for (const f of pruefeRechnung(rechnung)) {
       // Eigene Daten kommen von der Webseite und werden dort geprüft.
       if (f.feld.startsWith("verkaeufer.")) continue;
+      // Ein unbekannter Bezug ist oben schon verständlicher gemeldet.
+      if (f.feld.startsWith("bezug.")) continue;
       const amKunden = f.feld.startsWith("kunde.");
       if (amKunden && !kunde) continue;
       const position = /^positionen\[(\d+)\]/.exec(f.feld);
@@ -187,6 +215,40 @@ export function liesRechnungen(blaetter: Blatt[], stammdaten: Stammdaten, kunden
     }
     ergebnis.rechnungen.push({ zeile: nr, rechnung, fehler });
   }
+
+  // Stornos zuletzt, weil sie die ursprüngliche Rechnung brauchen
+  const { verkaeufer } = zuRechnung(leererEntwurf(), stammdaten);
+  const ausDatei = new Map(ergebnis.rechnungen.map((r) => [r.rechnung.nummer, r]));
+  for (const { nr, werte: w } of stornozeilen) {
+    const fehler = nummernfehler(nr, w.nummer);
+    const melde = (meldung: string) => fehler.push({ ort: ortR(nr), meldung });
+    const nummer = alsText(w.nummer);
+    const zu = alsText(w.stornoZu);
+    const angaben = { nummer, datum: alsDatum(w.datum), grund: alsText(w.freitext) };
+    // Maßgeblich ist, was tatsächlich erzeugt wurde. Die Zeile in der Datei kann sich seitdem geändert haben.
+    const erzeugt = findeEintrag(verzeichnis, zu)?.rechnung;
+    const original: Rechnung | undefined = erzeugt ? { ...erzeugt, verkaeufer } : ausDatei.get(zu)?.rechnung;
+
+    if (stornosZu.get(zu)!.length > 1) melde(`Rechnung „${zu}“ wird mehrfach storniert.`);
+    const frueher = findeFolge(verzeichnis, zu, "storno");
+    if (frueher && frueher.nummer !== nummer) melde(`Rechnung „${zu}“ ist bereits durch ${frueher.nummer} storniert.`);
+    if (alsText(w.ersetzt)) melde("„Storno zu“ und „Ersetzt Rechnung“ gehören in zwei getrennte Zeilen.");
+    if (nummer && positionen.has(nummer)) melde(`Ein Storno braucht keine Zeilen im Blatt „${BLATT_POSITIONEN}“. Die Positionen kommen aus Rechnung ${zu}.`);
+
+    let rechnung = zuRechnung({ ...leererEntwurf(), nummer, datum: angaben.datum, positionen: [] }, stammdaten);
+    if (!original) {
+      melde(stornozeilen.some((z) => alsText(z.werte.nummer) === zu) ? `„${zu}“ ist selbst ein Storno.` : `Die zu stornierende Rechnung „${zu}“ ist nicht bekannt.`);
+    } else if (istStorno(original)) {
+      melde(`„${zu}“ ist selbst ein Storno.`);
+    } else if (!erzeugt && ausDatei.get(zu)!.fehler.length) {
+      melde(`Die zu stornierende Rechnung „${zu}“ hat selbst Fehler.`);
+    } else {
+      rechnung = storniere(original, angaben);
+      for (const f of pruefeRechnung(rechnung)) if (!f.feld.startsWith("verkaeufer.") && f.feld !== "faelligAm") melde(f.meldung);
+    }
+    ergebnis.rechnungen.push({ zeile: nr, rechnung, fehler });
+  }
+  ergebnis.rechnungen.sort((a, b) => a.zeile - b.zeile);
 
   for (const [nummer, zeilen] of positionen) {
     if (nummer && anzahl.has(nummer)) continue;

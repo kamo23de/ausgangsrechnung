@@ -1,5 +1,5 @@
-import { EINHEITEN, HINWEIS_KLEINUNTERNEHMER, istXRechnung, type Anschrift, type Kunde, type Position, type Rechnung } from "./modell.ts";
-import { centAlsDezimal, formatLeistung, gesamtbetrag, positionsbetrag } from "./berechnung.ts";
+import { EINHEITEN, HINWEIS_KLEINUNTERNEHMER, istStorno, istXRechnung, type Anschrift, type Kunde, type Position, type Rechnung } from "./modell.ts";
+import { centAlsDezimal, formatBezug, formatLeistung, gesamtbetrag, positionsbetrag } from "./berechnung.ts";
 
 /**
  * Erzeugt das CII-XML im Profil EN 16931, für Behörden in der Ausprägung XRechnung 3.0. Die Reihenfolge der Elemente ist durch
@@ -28,8 +28,8 @@ function gruppe(name: string, ...kinder: Teil[]): string {
   return inhalt ? `<${name}>${inhalt}</${name}>` : "";
 }
 
-const datum = (name: string, iso: string): string =>
-  `<${name}><udt:DateTimeString format="102">${iso.replaceAll("-", "")}</udt:DateTimeString></${name}>`;
+const datum = (name: string, iso: string, typ: "udt" | "qdt" = "udt"): string =>
+  `<${name}><${typ}:DateTimeString format="102">${iso.replaceAll("-", "")}</${typ}:DateTimeString></${name}>`;
 
 const ohneLeerzeichen = (s: string | undefined) => s?.replace(/\s/g, "").toUpperCase();
 
@@ -61,8 +61,8 @@ function verkaeufer(r: Rechnung): string {
   const v = r.verkaeufer;
   return gruppe(
     "ram:SellerTradeParty",
-    // BT-29: Ohne USt-IdNr. verlangt Regel BR-CO-26 eine andere Verkäuferkennung.
-    !v.ustIdNr?.trim() && text("ram:ID", v.steuernummer),
+    // BT-29: Die Nummer, die der Kunde vergeben hat. Ohne sie und ohne USt-IdNr. verlangt Regel BR-CO-26 eine andere Kennung.
+    text("ram:ID", r.kunde.lieferantennummer) || (!v.ustIdNr?.trim() && text("ram:ID", v.steuernummer)),
     text("ram:Name", v.name),
     kontakt(v),
     anschrift(v),
@@ -118,6 +118,7 @@ const position = (p: Position, index: number) =>
 function bemerkungen(r: Rechnung): string {
   const k = r.rahmen ?? {};
   return [
+    r.bezug && formatBezug(r.bezug),
     k.titel?.trim() && `Leistung: ${k.titel.trim()}`,
     (k.titel?.trim() || k.ort?.trim()) && `Termin: ${formatLeistung(r)}`,
     k.ort?.trim() && `Ort: ${k.ort.trim()}`,
@@ -138,6 +139,7 @@ export function erzeugeXml(r: Rechnung): string {
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"` +
     ` xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"` +
+    ` xmlns:qdt="urn:un:unece:uncefact:data:standard:QualifiedDataType:100"` +
     ` xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">` +
     gruppe(
       "rsm:ExchangedDocumentContext",
@@ -150,7 +152,7 @@ export function erzeugeXml(r: Rechnung): string {
     gruppe(
       "rsm:ExchangedDocument",
       text("ram:ID", r.nummer),
-      text("ram:TypeCode", "380"),
+      text("ram:TypeCode", istStorno(r) ? "384" : "380"),
       datum("ram:IssueDateTime", r.datum),
       bemerkungen(r),
     ) +
@@ -201,7 +203,7 @@ export function erzeugeXml(r: Rechnung): string {
             datum("ram:StartDateTime", r.leistungVon),
             datum("ram:EndDateTime", r.leistungBis!),
           ),
-        gruppe("ram:SpecifiedTradePaymentTerms", datum("ram:DueDateDateTime", r.faelligAm)),
+        !istStorno(r) && gruppe("ram:SpecifiedTradePaymentTerms", datum("ram:DueDateDateTime", r.faelligAm)),
         gruppe(
           "ram:SpecifiedTradeSettlementHeaderMonetarySummation",
           text("ram:LineTotalAmount", summe),
@@ -210,6 +212,12 @@ export function erzeugeXml(r: Rechnung): string {
           text("ram:GrandTotalAmount", summe),
           text("ram:DuePayableAmount", summe),
         ),
+        r.bezug &&
+          gruppe(
+            "ram:InvoiceReferencedDocument",
+            text("ram:IssuerAssignedID", r.bezug.nummer),
+            datum("ram:FormattedIssueDateTime", r.bezug.datum, "qdt"),
+          ),
       ),
     ) +
     `</rsm:CrossIndustryInvoice>\n`

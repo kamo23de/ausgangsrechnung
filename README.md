@@ -12,7 +12,7 @@ Die Anwendung läuft vollständig im Browser; Rechnungsdaten verlassen den Rechn
 - [x] **Etappe 3:** Excel-Import mit ZIP-Ausgabe
 - [x] **Etappe 4:** GiroCode, Kundenliste, fortlaufende Nummern, Datensicherung
 - [x] **Etappe 5:** Kundenblatt und Jahresauswahl im Excel-Import, XRechnung für Behörden
-- [ ] **Etappe 6:** optional Storno und Korrektur
+- [x] **Etappe 6:** Storno, Korrektur und Lieferantennummer
 
 ## Befehle
 
@@ -50,6 +50,8 @@ und nicht Teil der ausgelieferten Webseite.
 
 - **GiroCode:** Jede Rechnung mit Zahlbetrag trägt einen QR-Code nach EPC069-12 mit Empfänger, IBAN, Betrag und Rechnungsnummer.
 - **XRechnung:** Hat ein Kunde eine Leitweg-ID (BT-10), entsteht statt der ZUGFeRD-PDF eine XRechnung 3.0 als CII-XML. Die PDF-Vorschau dient dann nur der Kontrolle.
+- **Storno:** Eine Stornorechnung (Belegart 384) hebt die ursprüngliche Rechnung vollständig auf, mit negativen Mengen, eigener Nummer und Bezug (BG-3). Danach folgt eine neue, korrigierte Rechnung. Teilstornos gibt es nicht.
+- **Lieferantennummer:** Sie gehört zum Kunden und steht in BT-29.
 - **Excel-Kunden:** Das Blatt „Kunden“ ist über die Kundennummer verbunden. Fehlt eine Nummer dort, gilt die im Browser gespeicherte Kundenliste.
 - **Excel-Import:** Fehlerhafte Rechnungen werden mit Blatt und Zeile gemeldet und ausgelassen, gültige trotzdem erzeugt.
   Fehlt die Anschrift, gilt die eines gleichnamigen Kunden aus einer früheren Zeile.

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { EINHEITEN, istXRechnung, type Einheit, type Rechnung } from "../kern/modell.ts";
-import { formatDatum, formatEuro, positionsbetrag } from "../kern/berechnung.ts";
+import { formatBezug, formatDatum, formatEuro, positionsbetrag } from "../kern/berechnung.ts";
 import { istLeitwegId, pruefeRechnung } from "../kern/pruefung.ts";
 import { kurzeMeldung } from "./meldung.ts";
 import {
@@ -138,6 +138,14 @@ export function EinzelRechnung({
           {meineDaten}
 
           <Abschnitt titel="Rechnung">
+            {rechnung.bezug && (
+              <div class="breit">
+                <p>{formatBezug(rechnung.bezug)}</p>
+                <button type="button" class="klein" onClick={() => setEntwurf((e) => ({ ...e, ersetztNummer: "", ersetztDatum: "" }))}>
+                  Bezug entfernen
+                </button>
+              </div>
+            )}
             <Feld
               label="Rechnungsnummer"
               pflicht
@@ -195,6 +203,7 @@ export function EinzelRechnung({
                 : "Diese Rechnung wird als XRechnung (XML) erzeugt."
               }
             />
+            <Feld label="Lieferantennummer" klasse="breit" hinweis="Nummer, unter der dich dieser Kunde führt. Nur nötig, wenn er sie verlangt." {...kunde("lieferantennummer")} />
             {entwurf.kunde.name.trim() && !(bekannt && istUnveraendert(bekannt, entwurf.kunde)) && (
               <div class="breit">
                 <button type="button" class="klein" onClick={() => aendereKunden((alt) => speichereKunde(alt, entwurf.kunde))}>

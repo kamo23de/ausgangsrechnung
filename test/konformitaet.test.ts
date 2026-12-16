@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { check } from "@stafyniaksacha/facturx";
 import beispiel from "../beispiele/workshop.json" with { type: "json" };
-import { EINHEITEN, erzeugeRechnung, erzeugeXml, istLeitwegId, pruefeRechnung, type Einheit, type Rechnung } from "../src/kern/index.ts";
+import { EINHEITEN, erzeugeRechnung, erzeugeXml, istLeitwegId, pruefeRechnung, storniere, type Einheit, type Rechnung } from "../src/kern/index.ts";
 import { schriften } from "../scripts/schriften.ts";
 import { pruefeDatei, pruefeXRechnung } from "../scripts/pruefer.ts";
 
 const basis = beispiel as Rechnung;
+const angaben = { nummer: "2026-001", datum: "2026-12-20", grund: "Falscher Betrag" };
 const faelle: Record<string, (r: Rechnung) => void> = {
+  "Stornorechnung": (r) => void Object.assign(r, storniere({ ...r, nummer: "2026-000" }, angaben)),
+  "korrigierte Rechnung": (r) => void (r.bezug = { art: "korrektur", nummer: "2026-000", datum: "2026-12-01" }),
+  "mit Lieferantennummer": (r) => void (r.kunde.lieferantennummer = "L-12345"),
   "Workshop über mehrere Tage": () => {},
   "einzelner Leistungstag": (r) => void delete r.leistungBis,
   "nur Pflichtangaben": (r) => {

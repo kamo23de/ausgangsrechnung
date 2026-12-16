@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import beispiel from "../beispiele/workshop.json" with { type: "json" };
 import {
   dateiname, erzeugeRechnung, erzeugeXml, gesamtbetrag, positionsbetrag, pruefeRechnung,
-  RechnungUngueltig, ZeichenFehlt, type Rechnung,
+  centAlsDezimal, RechnungUngueltig, storniere, ZeichenFehlt, type Rechnung,
 } from "../src/kern/index.ts";
 import jsQR from "jsqr";
 import { girocodeInhalt, girocodeRaster } from "../src/kern/girocode.ts";
@@ -96,5 +96,26 @@ describe("GiroCode", () => {
         if (raster[Math.floor(y / punkt) - rand]?.[Math.floor(x / punkt) - rand]) bild.fill(0, (y * breite + x) * 4, (y * breite + x) * 4 + 3);
     const gelesen = jsQR(bild, breite, breite)!;
     expect(new TextDecoder().decode(new Uint8Array(gelesen.binaryData))).toBe(girocodeInhalt(r));
+  });
+});
+
+describe("Storno", () => {
+  const angaben = { nummer: "2026-002", datum: "2026-12-20", grund: "Falscher Betrag" };
+  it("hebt die Rechnung auf den Cent genau auf", () => {
+    const r = rechnung({ positionen: [pos(0.5, 1), pos(1.005, 99), pos(3, 0)] });
+    const s = storniere(r, angaben);
+    expect(gesamtbetrag(s)).toBe(-gesamtbetrag(r));
+    expect(pruefeRechnung(s)).toEqual([]);
+    expect(dateiname(s)).toBe("Stornorechnung_2026-002.pdf");
+    expect(girocodeInhalt(s)).toBeUndefined();
+  });
+  it("schreibt negative Beträge richtig", () =>
+    expect([-12345, -5, -100, 0, 5].map(centAlsDezimal)).toEqual(["-123.45", "-0.05", "-1.00", "0.00", "0.05"]));
+  it("prüft Nummer, Datum und Vorzeichen", () => {
+    const felder = (r: Rechnung) => pruefeRechnung(r).map((f) => f.feld);
+    expect(felder(storniere(rechnung(), { ...angaben, nummer: "2026-001" }))).toEqual(["nummer"]);
+    expect(felder(storniere(rechnung(), { ...angaben, datum: "2026-12-15" }))).toEqual(["datum"]);
+    expect(felder({ ...storniere(rechnung(), angaben), positionen: [pos(1, 1)] })).toEqual(["positionen[0].menge"]);
+    expect(felder(rechnung({ positionen: [pos(-1, 1)] }))).toEqual(["positionen[0].menge"]);
   });
 });

@@ -29,6 +29,7 @@ export const SPALTEN_KUNDEN = {
   email: { titel: "E-Mail", art: "text", breite: 26, beispiel: "rechnung@example.org" },
   ustIdNr: { titel: "USt-IdNr.", art: "text", breite: 15, beispiel: "" },
   leitwegId: { titel: "Leitweg-ID", art: "text", breite: 26, beispiel: "04011000-1234512345-06" },
+  lieferantennummer: { titel: "Lieferantennummer", art: "text", breite: 19, beispiel: "" },
 } as const satisfies Record<string, Spalte>;
 
 export const SPALTEN_RECHNUNGEN = {
@@ -44,6 +45,8 @@ export const SPALTEN_RECHNUNGEN = {
   angebotsnummer: { titel: "Angebotsnummer", art: "text", breite: 17, beispiel: "A-2026-014" },
   bestellnummer: { titel: "Bestellnummer", art: "text", breite: 16, beispiel: "" },
   freitext: { titel: "Freitext", art: "text", breite: 36, beispiel: "Vielen Dank für den Auftrag." },
+  stornoZu: { titel: "Storno zu", art: "text", breite: 18, beispiel: "" },
+  ersetzt: { titel: "Ersetzt Rechnung", art: "text", breite: 18, beispiel: "" },
   summe: { titel: "Summe", art: "formel", breite: 13, beispiel: "" },
 } as const satisfies Record<string, Spalte>;
 

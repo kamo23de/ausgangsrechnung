@@ -1,5 +1,7 @@
-import type { Rechnung } from "../kern/modell.ts";
+import type { Bezug, Rechnung } from "../kern/modell.ts";
 import { gesamtbetrag } from "../kern/berechnung.ts";
+
+export type Rechnungsinhalt = Omit<Rechnung, "verkaeufer">;
 
 /** Merkt sich, welche Rechnungen erzeugt wurden. Ersetzt nicht die Aufbewahrung der Dateien. */
 export interface Eintrag {
@@ -8,6 +10,8 @@ export interface Eintrag {
   kunde: string;
   betragCent: number;
   erzeugtAm: string;
+  /** Inhalt für Storno und Korrektur. Fehlt bei Einträgen aus früheren Versionen. Eigene Daten kommen aus den Stammdaten. */
+  rechnung?: Rechnungsinhalt;
 }
 
 const gleich = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -21,11 +25,16 @@ export function findeKonflikt(liste: Eintrag[], r: Rechnung): Eintrag | undefine
   return e && (e.datum !== r.datum || !gleich(e.kunde, r.kunde.name) || e.betragCent !== gesamtbetrag(r)) ? e : undefined;
 }
 
+/** Spätere Rechnung, die sich als Storno oder Korrektur auf diese Nummer bezieht. */
+export const findeFolge = (liste: Eintrag[], nummer: string, art: Bezug["art"]): Eintrag | undefined =>
+  liste.find((e) => e.rechnung?.bezug?.art === art && gleich(e.rechnung.bezug.nummer, nummer));
+
 /** Trägt Rechnungen ein; vorhandene Nummern werden ersetzt. Die jüngsten stehen am Ende. */
 export function verzeichne(liste: Eintrag[], rechnungen: Rechnung[], erzeugtAm: string): Eintrag[] {
-  const neu = rechnungen.map((r) => ({
-    nummer: r.nummer, datum: r.datum, kunde: r.kunde.name, betragCent: gesamtbetrag(r), erzeugtAm,
-  }));
+  const neu = rechnungen.map((r) => {
+    const { verkaeufer: _, ...rechnung } = r;
+    return { nummer: r.nummer, datum: r.datum, kunde: r.kunde.name, betragCent: gesamtbetrag(r), erzeugtAm, rechnung };
+  });
   return [...liste.filter((e) => !neu.some((n) => gleich(n.nummer, e.nummer))), ...neu];
 }
 

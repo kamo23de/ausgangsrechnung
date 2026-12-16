@@ -72,7 +72,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .dateiwahl input, .nur-vorlesen { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; opacity: 0; }
 .dateiname { margin-left: 0.75rem; color: var(--leise); overflow-wrap: anywhere; }
 
-.tabelle { overflow-x: auto; }
+.tabelle { position: relative; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: 0.9rem; font-weight: 600; color: var(--leise); }
 th, td { padding: 0.6rem 0.75rem 0.6rem 0; border-bottom: 1px solid var(--linie); vertical-align: baseline; }
@@ -98,6 +98,10 @@ aside .hinweis { margin: 0 0 0.4rem; }
 
 dialog { width: min(60rem, 94vw); height: 92vh; padding: 0; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche); color: inherit; }
 dialog[open] { display: flex; flex-direction: column; }
+dialog.schmal { width: min(36rem, 94vw); height: fit-content; max-height: 92vh; padding: 1.25rem; overflow: auto; }
+dialog.schmal h2 { margin-top: 0; }
+dialog.schmal .knopfzeile { margin-top: 1rem; }
+td button + button { margin-left: 0.4rem; }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .dialogkopf { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; padding: 0.75rem 1rem; }
 .dialogkopf strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }

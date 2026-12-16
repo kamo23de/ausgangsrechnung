@@ -1,8 +1,8 @@
 import { EINHEITEN } from "../kern/modell.ts";
-import { istDatum } from "../kern/pruefung.ts";
-import { leerePosition, leererEntwurf, leereStammdaten, type Entwurf, type Stammdaten } from "./entwurf.ts";
+import { istDatum, pruefeRechnung } from "../kern/pruefung.ts";
+import { leerePosition, leererEntwurf, leereStammdaten, zuRechnung, type Entwurf, type Stammdaten } from "./entwurf.ts";
 import type { GespeicherterKunde } from "./kunden.ts";
-import type { Eintrag } from "./verzeichnis.ts";
+import type { Eintrag, Rechnungsinhalt } from "./verzeichnis.ts";
 
 /** Alles, was die Anwendung im Browser ablegt und was eine Sicherung enthält. */
 export interface Daten {
@@ -24,6 +24,18 @@ function ergaenze<T extends object>(vorlage: T, wert: unknown): T {
   return Object.fromEntries(
     Object.entries(vorlage).map(([k, v]) => [k, typeof v === "string" && typeof quelle[k] === "string" ? quelle[k] : v]),
   ) as T;
+}
+
+/** Der Rechnungsinhalt muss sich wenigstens prüfen und summieren lassen, sonst entfällt er. */
+function leseInhalt(wert: unknown): { rechnung?: Rechnungsinhalt } {
+  if (!wert) return {};
+  try {
+    const rechnung = wert as Rechnungsinhalt;
+    const ganz = { ...rechnung, verkaeufer: zuRechnung(leererEntwurf(), leereStammdaten()).verkaeufer };
+    return pruefeRechnung(ganz).every((f) => f.feld.startsWith("verkaeufer.")) ? { rechnung } : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -54,7 +66,7 @@ const LESER: { [K in keyof Daten]: (wert: unknown) => Daten[K] } = {
       const { betragCent } = alsObjekt(e);
       const eintrag = ergaenze({ nummer: "", datum: "", kunde: "", erzeugtAm: "" }, e);
       return eintrag.nummer.trim() && istDatum(eintrag.datum) && istDatum(eintrag.erzeugtAm) && Number.isSafeInteger(betragCent)
-        ? [{ ...eintrag, betragCent: betragCent as number }]
+        ? [{ ...eintrag, betragCent: betragCent as number, ...leseInhalt(alsObjekt(e).rechnung) }]
         : [];
     }),
 };

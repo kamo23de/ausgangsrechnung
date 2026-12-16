@@ -1,4 +1,4 @@
-import { EINHEITEN, istXRechnung, type Rechnung } from "./modell.ts";
+import { EINHEITEN, istStorno, istXRechnung, type Rechnung } from "./modell.ts";
 import { gesamtbetrag } from "./berechnung.ts";
 
 export interface Fehler {
@@ -56,6 +56,14 @@ export function pruefeRechnung(r: Rechnung): Fehler[] {
   if (istDatum(r.faelligAm) && istDatum(r.datum) && r.faelligAm < r.datum)
     melde("faelligAm", "Fälligkeit liegt vor dem Rechnungsdatum.");
 
+  if (r.bezug) {
+    const { nummer, datum } = r.bezug;
+    pflicht("bezug.nummer", nummer, "Nummer der ursprünglichen Rechnung");
+    if (nummer.trim().toLowerCase() === r.nummer.trim().toLowerCase()) melde("nummer", "Storno und Korrektur brauchen eine eigene Rechnungsnummer.");
+    if (!istDatum(datum)) melde("bezug.datum", "Datum der ursprünglichen Rechnung fehlt oder ist ungültig.");
+    else if (istDatum(r.datum) && r.datum < datum) melde("datum", "Rechnungsdatum liegt vor dem Datum der ursprünglichen Rechnung.");
+  }
+
   for (const [rolle, name] of [["verkaeufer", "Verkäufer"], ["kunde", "Kunde"]] as const) {
     const p = r[rolle];
     pflicht(`${rolle}.name`, p.name, `${name}: Name`);
@@ -86,7 +94,9 @@ export function pruefeRechnung(r: Rechnung): Fehler[] {
     const feld = `positionen[${i}]`;
     const name = `Position ${i + 1}`;
     pflicht(`${feld}.bezeichnung`, p.bezeichnung, `${name}: Bezeichnung`);
-    if (!(p.menge > 0) || !Number.isFinite(p.menge)) melde(`${feld}.menge`, `${name}: Menge muss größer als 0 sein.`);
+    const menge = istStorno(r) ? -p.menge : p.menge;
+    if (!(menge > 0) || !Number.isFinite(menge))
+      melde(`${feld}.menge`, `${name}: Menge muss ${istStorno(r) ? "in einer Stornorechnung kleiner" : "größer"} als 0 sein.`);
     else if (Math.abs(p.menge * 1000 - Math.round(p.menge * 1000)) > 1e-6)
       melde(`${feld}.menge`, `${name}: Menge darf höchstens drei Nachkommastellen haben.`);
     if (!Number.isSafeInteger(p.einzelpreisCent) || p.einzelpreisCent < 0)

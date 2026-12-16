@@ -1,4 +1,4 @@
-import { istXRechnung, type Rechnung } from "./modell.ts";
+import { istStorno, istXRechnung, type Rechnung } from "./modell.ts";
 import { pruefeRechnung, RechnungUngueltig } from "./pruefung.ts";
 import { erzeugeXml } from "./xml.ts";
 import { zeichneRechnung, type Schriften } from "./layout.ts";
@@ -27,7 +27,7 @@ export async function erzeugeRechnung(r: Rechnung, schriften: Schriften, zeitpun
   const name = dateiname(r);
   if (istXRechnung(r)) return { name, inhalt: new TextEncoder().encode(erzeugeXml(r)), typ: "application/xml" };
   const pdf = await zeichneRechnung(r, schriften);
-  const inhalt = await macheZuZugferd(pdf, erzeugeXml(r), { titel: `Rechnung ${r.nummer}`, autor: r.verkaeufer.name, zeitpunkt });
+  const inhalt = await macheZuZugferd(pdf, erzeugeXml(r), { titel: `${istStorno(r) ? "Stornorechnung" : "Rechnung"} ${r.nummer}`, autor: r.verkaeufer.name, zeitpunkt });
   return { name, inhalt, typ: "application/pdf" };
 }
 
@@ -39,5 +39,5 @@ export async function erzeugeAnsicht(r: Rechnung, schriften: Schriften): Promise
 
 export function dateiname(r: Rechnung): string {
   const nummer = r.nummer.trim().replace(/[^\p{L}\p{N}._-]+/gu, "-");
-  return istXRechnung(r) ? `XRechnung_${nummer}.xml` : `Rechnung_${nummer}.pdf`;
+  return istXRechnung(r) ? `XRechnung_${nummer}.xml` : `${istStorno(r) ? "Stornorechnung" : "Rechnung"}_${nummer}.pdf`;
 }

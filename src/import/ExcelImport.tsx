@@ -1,7 +1,7 @@
 import { useMemo, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { formatDatum, formatEuro, gesamtbetrag } from "../kern/berechnung.ts";
-import { istXRechnung, type Rechnung } from "../kern/modell.ts";
+import { istStorno, istXRechnung, type Rechnung } from "../kern/modell.ts";
 import { istDatum } from "../kern/pruefung.ts";
 import { Feld } from "../formular/Feld.tsx";
 import type { Stammdaten } from "../formular/entwurf.ts";
@@ -46,7 +46,7 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
   const [meldung, setMeldung] = useState("");
   const [misslungen, setMisslungen] = useState<Importfehler[]>([]);
 
-  const ergebnis = useMemo(() => datei && liesRechnungen(datei.blaetter, stammdaten, kunden), [datei, stammdaten, kunden]);
+  const ergebnis = useMemo(() => datei && liesRechnungen(datei.blaetter, stammdaten, kunden, verzeichnis), [datei, stammdaten, kunden, verzeichnis]);
   const jahre = [...new Set(ergebnis?.rechnungen.map((r) => jahrVon(r.rechnung)).filter(Boolean))].sort().reverse();
   // Ohne eigene Wahl gilt das jüngste Jahr. Rechnungen ohne lesbares Datum erscheinen immer, damit ihr Fehler auffällt.
   const jahr = jahrWahl === ALLE || jahre.includes(jahrWahl) ? jahrWahl : (jahre[0] ?? ALLE);
@@ -175,6 +175,9 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
                             <td>{formatDatum(r.rechnung.datum)}</td>
                             <td>
                               {r.rechnung.kunde.name}
+                              {r.rechnung.bezug && (
+                                <span class="hinweis block">{istStorno(r.rechnung) ? "Storno zu" : "Ersetzt"} {r.rechnung.bezug.nummer}</span>
+                              )}
                               {istXRechnung(r.rechnung) && <span class="hinweis block">XRechnung</span>}
                               {findeKonflikt(verzeichnis, r.rechnung)
                                 ? <span class="fehler block">Weicht von der erzeugten Rechnung mit dieser Nummer ab</span>

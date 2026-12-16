@@ -12,7 +12,7 @@ export interface Stammdaten {
 
 export interface KundeEntwurf {
   name: string; ansprechpartner: string; strasse: string; plz: string; ort: string; land: string;
-  kundennummer: string; ustIdNr: string; email: string; leitwegId: string;
+  kundennummer: string; ustIdNr: string; email: string; leitwegId: string; lieferantennummer: string;
 }
 
 export interface RahmenEntwurf {
@@ -33,6 +33,9 @@ export interface Entwurf {
   kunde: KundeEntwurf;
   rahmen: RahmenEntwurf;
   positionen: PositionEntwurf[];
+  /** Nur bei korrigierten Rechnungen: die stornierte Rechnung, an deren Stelle diese tritt */
+  ersetztNummer: string;
+  ersetztDatum: string;
 }
 
 export const leereStammdaten = (): Stammdaten => ({
@@ -46,9 +49,10 @@ export const leerePosition = (): PositionEntwurf => ({
 
 export const leererEntwurf = (heute = heutigesDatum()): Entwurf => ({
   nummer: "", datum: heute, leistungVon: "", leistungBis: "", faelligAm: "",
-  kunde: { name: "", ansprechpartner: "", strasse: "", plz: "", ort: "", land: "DE", kundennummer: "", ustIdNr: "", email: "", leitwegId: "" },
+  kunde: { name: "", ansprechpartner: "", strasse: "", plz: "", ort: "", land: "DE", kundennummer: "", ustIdNr: "", email: "", leitwegId: "", lieferantennummer: "" },
   rahmen: { titel: "", ort: "", angebotsnummer: "", bestellnummer: "", freitext: "" },
   positionen: [leerePosition()],
+  ersetztNummer: "", ersetztDatum: "",
 });
 
 /** Heutiges Datum in Ortszeit (toISOString wäre UTC und nachts einen Tag zu früh) */
@@ -104,6 +108,7 @@ export function zuRechnung(e: Entwurf, s: Stammdaten): Rechnung {
     verkaeufer: { ...pflicht, iban: "", ...gefuellt(verkaeufer) },
     kunde: { ...pflicht, ...gefuellt(e.kunde) },
     rahmen: gefuellt(e.rahmen),
+    ...(e.ersetztNummer ? { bezug: { art: "korrektur" as const, nummer: e.ersetztNummer.trim(), datum: e.ersetztDatum } } : {}),
     positionen: e.positionen.map((p) => ({
       bezeichnung: p.bezeichnung.trim(),
       ...(p.beschreibung.trim() ? { beschreibung: p.beschreibung.trim() } : {}),
@@ -111,5 +116,28 @@ export function zuRechnung(e: Entwurf, s: Stammdaten): Rechnung {
       einheit: p.einheit,
       einzelpreisCent: leseCent(p.preis),
     })),
+  };
+}
+
+/** Entwurf für die korrigierte Fassung einer stornierten Rechnung: alles übernommen, aber neue Nummer und neues Datum. */
+export function korrekturEntwurf(r: Omit<Rechnung, "verkaeufer">, nummer: string, heute = heutigesDatum()): Entwurf {
+  const leer = leererEntwurf(heute);
+  return {
+    ...leer,
+    nummer,
+    leistungVon: r.leistungVon,
+    leistungBis: r.leistungBis ?? "",
+    kunde: { ...leer.kunde, ...r.kunde },
+    rahmen: { ...leer.rahmen, ...r.rahmen },
+    positionen: r.positionen.map((p) => ({
+      ...leerePosition(),
+      bezeichnung: p.bezeichnung,
+      beschreibung: p.beschreibung ?? "",
+      menge: String(p.menge).replace(".", ","),
+      einheit: p.einheit,
+      preis: (p.einzelpreisCent / 100).toFixed(2).replace(".", ","),
+    })),
+    ersetztNummer: r.nummer,
+    ersetztDatum: r.datum,
   };
 }

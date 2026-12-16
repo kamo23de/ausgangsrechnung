@@ -1,8 +1,8 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from "@cantoo/pdf-lib";
 import fontkit from "@cantoo/fontkit";
 import { girocodeInhalt, girocodeRaster } from "./girocode.ts";
-import { istXRechnung, HINWEIS_KLEINUNTERNEHMER, type Rechnung } from "./modell.ts";
-import { formatDatum, formatEuro, formatLeistung, formatMenge, gesamtbetrag, positionsbetrag } from "./berechnung.ts";
+import { istStorno, istXRechnung, HINWEIS_KLEINUNTERNEHMER, type Rechnung } from "./modell.ts";
+import { formatBezug, formatDatum, formatEuro, formatLeistung, formatMenge, gesamtbetrag, positionsbetrag } from "./berechnung.ts";
 
 export interface Schriften {
   normal: Uint8Array;
@@ -182,6 +182,7 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
     ["Kundennummer", k.kundennummer],
     ["Ihre Bestellung", rahmen.bestellnummer],
     ["Angebot", rahmen.angebotsnummer],
+    ["Lieferantennummer", k.lieferantennummer],
     ["Leitweg-ID", k.leitwegId],
     ["USt-IdNr. Kunde", k.ustIdNr],
   ] as const) {
@@ -194,8 +195,13 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
   }
 
   b.y = Math.min(y, yRechts, HOEHE - 92 * MM) - 8;
-  b.absatz(`Rechnung ${r.nummer}`, { groesse: 16, fett: true });
+  const beleg = `${istStorno(r) ? "Stornorechnung" : "Rechnung"} ${r.nummer}`;
+  b.absatz(beleg, { groesse: 16, fett: true });
   b.y -= 2;
+  if (r.bezug) {
+    b.absatz(formatBezug(r.bezug));
+    b.y -= 6;
+  }
   if (rahmen.titel) b.absatz(rahmen.titel, { groesse: 11, fett: true });
   if (rahmen.ort) b.absatz(`Ort: ${rahmen.ort}`, { farbe: GRAU });
   b.y -= 14;
@@ -291,7 +297,7 @@ export async function zeichneRechnung(r: Rechnung, schriften: Schriften): Promis
         }
       }
     });
-    b.text(`Rechnung ${r.nummer} · Seite ${i + 1} von ${seiten.length}`, RECHTS, 8 * MM, { groesse: 8, farbe: GRAU, rechts: true });
+    b.text(`${beleg} · Seite ${i + 1} von ${seiten.length}`, RECHTS, 8 * MM, { groesse: 8, farbe: GRAU, rechts: true });
   });
 
   b.pruefeZeichen();

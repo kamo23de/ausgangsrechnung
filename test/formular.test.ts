@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pruefeRechnung } from "../src/kern/pruefung.ts";
-import { faelligkeit, heutigesDatum, leererEntwurf, leereStammdaten, leseCent, leseZahl, zuRechnung } from "../src/formular/entwurf.ts";
+import { korrekturEntwurf, faelligkeit, heutigesDatum, leererEntwurf, leereStammdaten, leseCent, leseZahl, zuRechnung } from "../src/formular/entwurf.ts";
 import { findeKunde, istUnveraendert, speichereKunde } from "../src/formular/kunden.ts";
 import { erstelleSicherung, lade, liesSicherung, speichere, stelleWiederHer } from "../src/formular/speicher.ts";
-import { findeKonflikt, naechsteNummer, verzeichne, type Eintrag } from "../src/formular/verzeichnis.ts";
+import { findeFolge, findeKonflikt, naechsteNummer, verzeichne, type Eintrag } from "../src/formular/verzeichnis.ts";
 import beispiel from "../beispiele/workshop.json" with { type: "json" };
-import type { Rechnung } from "../src/kern/modell.ts";
+import { storniere, type Rechnung } from "../src/kern/modell.ts";
 
 describe("Zahleneingabe", () => {
   it.each([
@@ -98,6 +98,27 @@ describe("Speicher", () => {
     });
     expect(stelleWiederHer(daten)).toBe(false);
     expect(lade("stammdaten").name).toBe("Alt");
+  });
+});
+
+describe("Storno und Korrektur", () => {
+  it("bereitet die korrigierte Rechnung vollständig vor", () => {
+    const r = beispiel as Rechnung;
+    const e = korrekturEntwurf(r, "2026-003", "2026-12-20");
+    const neu = zuRechnung(e, leereStammdaten());
+    expect(neu).toMatchObject({ nummer: "2026-003", datum: "2026-12-20", faelligAm: "2027-01-03", kunde: r.kunde, rahmen: r.rahmen, leistungVon: r.leistungVon });
+    expect(neu.positionen).toEqual(r.positionen);
+    expect(neu.bezug).toEqual({ art: "korrektur", nummer: r.nummer, datum: r.datum });
+  });
+  it("erkennt Folgebelege und verwirft beschädigte Inhalte", () => {
+    const r = beispiel as Rechnung;
+    const liste = verzeichne([], [r, storniere(r, { nummer: "2026-002", datum: "2026-12-20" })], "2026-12-20");
+    expect(findeFolge(liste, "2026-001", "storno")?.nummer).toBe("2026-002");
+    expect(findeFolge(liste, "2026-001", "korrektur")).toBeUndefined();
+    const sicherung = { format: "ausgangsrechnung-sicherung", version: 1, rechnungen: [...liste, { ...liste[0], nummer: "x", rechnung: { nummer: 5 } }] };
+    const { rechnungen } = liesSicherung(JSON.stringify(sicherung)).daten;
+    expect(rechnungen.slice(0, 2)).toEqual(liste);
+    expect(rechnungen[2]).not.toHaveProperty("rechnung");
   });
 });
 

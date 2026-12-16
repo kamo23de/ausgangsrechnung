@@ -51,10 +51,20 @@ const kunden = blatt(SPALTEN_KUNDEN, ZEILEN.kunden, () => "");
 
 const rechnungen = blatt(
   SPALTEN_RECHNUNGEN, ZEILEN.rechnungen,
-  // SUMPRODUCT statt SUMIF: SUMIF würde Nummern wie "2026-1" als Datum deuten und verwechseln.
-  (z, schluessel) => schluessel === "kundeName"
-    ? `=IF(${r("kundennummer")}${z}="","",IFERROR(INDEX(${kundenspalte("name")},MATCH(${r("kundennummer")}${z},${kundenspalte("kundennummer")},0)),"nicht gefunden"))`
-    : `=IF(${r("nummer")}${z}="","",SUMPRODUCT(--(${BLATT_POSITIONEN}!$${p("nummer")}$2:$${p("nummer")}$${bis}=${r("nummer")}${z}),${BLATT_POSITIONEN}!$${p("betrag")}$2:$${p("betrag")}$${bis}))`,
+  (z, schluessel) => {
+    const zelle = (s: keyof typeof SPALTEN_RECHNUNGEN) => `${r(s)}${z}`;
+    const spalte = (s: keyof typeof SPALTEN_RECHNUNGEN) => `$${r(s)}$2:$${r(s)}$${ZEILEN.rechnungen + 1}`;
+    if (schluessel === "kundeName") {
+      const name = (nr: string) => `IFERROR(INDEX(${kundenspalte("name")},MATCH(${nr},${kundenspalte("kundennummer")},0)),"nicht gefunden")`;
+      // Ein Storno hat denselben Kunden wie die ursprüngliche Rechnung.
+      const ausOriginal = name(`INDEX(${spalte("kundennummer")},MATCH(${zelle("stornoZu")},${spalte("nummer")},0))`);
+      return `=IF(${zelle("kundennummer")}<>"",${name(zelle("kundennummer"))},IF(${zelle("stornoZu")}="","",${ausOriginal}))`;
+    }
+    // SUMPRODUCT statt SUMIF: SUMIF würde Nummern wie "2026-1" als Datum deuten und verwechseln.
+    const summe = (nr: string) =>
+      `SUMPRODUCT(--(${BLATT_POSITIONEN}!$${p("nummer")}$2:$${p("nummer")}$${bis}=${nr}),${BLATT_POSITIONEN}!$${p("betrag")}$2:$${p("betrag")}$${bis})`;
+    return `=IF(${zelle("nummer")}="","",IF(${zelle("stornoZu")}="",${summe(zelle("nummer"))},-${summe(zelle("stornoZu"))}))`;
+  },
 );
 const positionen = blatt(
   SPALTEN_POSITIONEN, ZEILEN.positionen,
@@ -80,6 +90,9 @@ const anleitung = [
   absatz("Behörden: Trage im Kundenblatt die Leitweg-ID ein, die dir die Behörde mit dem Auftrag nennt. Dann entsteht eine XRechnung (XML) statt einer ZUGFeRD-PDF. Dafür brauchst du unter „Meine Daten“ auch Ansprechperson, Telefon und E-Mail."),
   absatz("„Leistungsende“ ist nur für mehrtägige Leistungen gedacht."),
   absatz("Bleibt „Fällig am“ leer, gilt dein Zahlungsziel von der Webseite."),
+  absatz("Storno: Lösche oder ändere eine verschickte Rechnung nicht. Lege eine neue Zeile mit eigener Rechnungsnummer und Datum an und trage unter „Storno zu“ die Nummer der fehlerhaften Rechnung ein. Mehr ist nicht nötig, „Freitext“ kann den Grund nennen. Die Summe wird negativ."),
+  absatz("Korrektur: Stelle nach dem Storno eine vollständige neue Rechnung mit eigener Nummer und eigenen Positionen aus. Unter „Ersetzt Rechnung“ steht die Nummer der stornierten Rechnung."),
+  absatz("„Lieferantennummer“ im Kundenblatt ist die Nummer, unter der dich der Kunde führt. Manche Behörden verlangen sie."),
   absatz("Deine eigenen Daten wie Anschrift, Steuernummer und IBAN stehen nicht hier, sondern auf der Webseite unter „Meine Daten“."),
   absatz(`Die Formeln reichen für ${ZEILEN.kunden} Kunden, ${ZEILEN.rechnungen} Rechnungen und ${ZEILEN.positionen} Positionen. Weitere Zeilen werden trotzdem eingelesen.`),
 ];
