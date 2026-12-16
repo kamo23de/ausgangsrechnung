@@ -3,6 +3,8 @@
 Erzeugt elektronische Rechnungen im Format ZUGFeRD (Profil EN 16931) für Kleinunternehmer nach § 19 UStG.
 Die Anwendung läuft vollständig im Browser; Rechnungsdaten verlassen den Rechner nicht.
 
+**Anwendung:** https://kamo23de.github.io/ausgangsrechnung/
+
 ## Stand
 
 - [x] **Etappe 1:** Rechnungskern (Modell, Prüfung, XML, PDF/A-3)
@@ -23,6 +25,11 @@ Benötigt Node.js ab Version 24.
 | `npm run beispiel` | `beispiele/workshop.json` nach `ausgabe/` erzeugen und prüfen |
 | `npm run vorlage` | `public/Rechnungsvorlage.xlsx` neu erzeugen, nötig nach Änderungen an `src/import/spalten.ts` |
 | `npm run build` | fertige Webseite nach `dist/` bauen |
+
+## Veröffentlichung
+
+Jeder Push auf `main` wird getestet, gebaut und auf GitHub Pages veröffentlicht (`.github/workflows/veroeffentlichen.yml`).
+Schlägt ein Test fehl, bleibt die bisherige Fassung online.
 
 ## Aufbau
 
