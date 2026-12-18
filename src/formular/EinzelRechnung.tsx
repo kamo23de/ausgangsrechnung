@@ -289,7 +289,7 @@ export function EinzelRechnung({
             <span>Gesamtbetrag</span>
             <output>{formatEuro(summe)}</output>
           </p>
-          <p class="hinweis">Ohne Umsatzsteuer nach § 19 UStG. Der Hinweis steht automatisch auf der Rechnung.</p>
+          <p class="hinweis nur-breit">Ohne Umsatzsteuer nach § 19 UStG. Der Hinweis steht automatisch auf der Rechnung.</p>
           <button type="button" class="haupt" disabled={arbeitet} onClick={herunterladen}>{xrechnung ? "XRechnung herunterladen" : "Rechnung herunterladen"}</button>
           <button type="button" disabled={arbeitet} onClick={() => erzeuge(erzeugeVorschau, (d) => zeigeVorschau(d, rechnung))}>Vorschau</button>
           <button type="button" onClick={neueRechnung}>Neue Rechnung</button>

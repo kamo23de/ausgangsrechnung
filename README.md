@@ -14,6 +14,12 @@ Die Anwendung läuft vollständig im Browser; Rechnungsdaten verlassen den Rechn
 - [x] **Etappe 5:** Kundenblatt und Jahresauswahl im Excel-Import, XRechnung für Behörden
 - [x] **Etappe 6:** Storno, Korrektur und Lieferantennummer
 
+## Auf dem iPad
+
+Die Seite ist für iPad und iPad mini im Hoch- und Querformat ausgelegt. Im Hochformat liegen Summe und Knöpfe in einer Leiste am unteren Rand.
+
+Für den Home-Bildschirm öffnest du die Seite in Safari und wählst Teilen → „Zum Home-Bildschirm“. Die App vom Home-Bildschirm hat einen eigenen Speicher, getrennt von Safari. Deine Daten überträgst du mit der Datensicherung unter „Daten“.
+
 ## Befehle
 
 Benötigt Node.js ab Version 24.

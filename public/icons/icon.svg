@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="grund" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f7360"/>
+      <stop offset="1" stop-color="#124537"/>
+    </linearGradient>
+    <filter id="schatten" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#06241c" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#grund)"/>
+  <g filter="url(#schatten)">
+    <path d="M140 84h172l72 72v252a20 20 0 0 1-20 20H140a20 20 0 0 1-20-20V104a20 20 0 0 1 20-20z" fill="#fff"/>
+    <path d="M312 84v52a20 20 0 0 0 20 20h52z" fill="#cfe6de"/>
+  </g>
+  <g fill="#bcd6cd">
+    <rect x="156" y="132" width="112" height="18" rx="9"/>
+    <rect x="156" y="196" width="196" height="14" rx="7"/>
+    <rect x="156" y="230" width="196" height="14" rx="7"/>
+    <rect x="156" y="264" width="140" height="14" rx="7"/>
+  </g>
+  <circle cx="338" cy="370" r="92" fill="#7fcdb7" stroke="#124537" stroke-width="12"/>
+  <path d="M372 330a50 50 0 1 0 0 80" fill="none" stroke="#124537" stroke-width="20" stroke-linecap="round"/>
+  <path d="M278 356h64M278 386h58" stroke="#124537" stroke-width="16" stroke-linecap="round"/>
+</svg>
