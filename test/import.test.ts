@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { unzipSync } from "fflate";
 import readXlsx from "read-excel-file/universal";
 import { leererEntwurf, leereStammdaten } from "../src/formular/entwurf.ts";
-import { liesRechnungen, type Blatt, type Zellwert } from "../src/import/einlesen.ts";
+import { liesEigeneDaten, liesRechnungen, type Blatt, type Zellwert } from "../src/import/einlesen.ts";
 import { gesamtbetrag } from "../src/kern/berechnung.ts";
 import { verzeichne } from "../src/formular/verzeichnis.ts";
 import { packeZip } from "../src/import/zip.ts";
@@ -176,5 +176,55 @@ describe("Vorlage", () => {
     for (const b of blaetter) for (const z of b.data) z.forEach((w, i) => w === "BEISPIEL" && (z[i] = "1"));
     const { rechnungen } = liesRechnungen(blaetter, leereStammdaten());
     expect(rechnungen.map((r) => r.fehler)).toEqual([[]]);
+  });
+  it("hat ein leeres Blatt „Ich“, das nichts übernimmt", async () => {
+    const blaetter = (await readXlsx(new Blob([readFileSync(new URL("../public/Rechnungsvorlage.xlsx", import.meta.url))]))) as Blatt[];
+    expect(blaetter.some((b) => b.sheet === "Ich")).toBe(true);
+    expect(liesEigeneDaten(blaetter)).toBeUndefined();
+  });
+});
+
+describe("Blatt „Ich“", () => {
+  const ich = (data: Zellwert[][]) => liesEigeneDaten([{ sheet: "Ich", data }]);
+
+  it("fehlt oder ist leer: es gelten die Daten der Webseite", () => {
+    expect(liesEigeneDaten([{ sheet: "Kunden", data: [] }])).toBeUndefined();
+    expect(ich([["Angabe", "Wert", "Hinweis"], ["Name oder Firma", null, "Pflicht"], ["IBAN *", "", "Pflicht"]])).toBeUndefined();
+  });
+
+  it("liest Bezeichnung und Wert nebeneinander, auch unter anderen Namen", () => {
+    expect(ich([
+      ["Meine Daten"],
+      ["Angabe", "Wert"],
+      ["Name", "Alex Beispiel"],
+      ["Strasse", "Weg 1"],
+      [null, "Postleitzahl", 1234, "Stadt", "Ort A"],
+      ["Land", "Deutschland"],
+      ["Steuer-Nr.", "12/345/67890"],
+      ["IBAN", "de89 3704 0044 0532 0130 00"],
+      ["Zahlungsziel", 30],
+      ["Tel.", "+49 30 000000"],
+      ["E-Mail-Adresse", "alex@example.com"],
+      ["Website", null],
+    ])).toEqual({
+      daten: {
+        name: "Alex Beispiel", strasse: "Weg 1", plz: "01234", ort: "Ort A", land: "DE", steuernummer: "12/345/67890",
+        iban: "DE89 3704 0044 0532 0130 00", zahlungszielTage: "30", telefon: "+49 30 000000", email: "alex@example.com",
+      },
+      hinweise: [],
+    });
+  });
+
+  it("liest Überschriften mit den Werten darunter", () => {
+    expect(ich([["Name", "Straße", "PLZ", "Ort", "IBAN"], ["Alex Beispiel", "Weg 1", "12345", "Ort A", "DE89370400440532013000"]])?.daten).toEqual({
+      name: "Alex Beispiel", strasse: "Weg 1", plz: "12345", ort: "Ort A", iban: "DE89370400440532013000",
+    });
+  });
+
+  it("meldet unbekannte und widersprüchliche Angaben", () => {
+    expect(ich([["Name", "A"], ["Geburtstag", "1.1.2000"], ["Firma", "B"], ["Name", "A"]])).toEqual({
+      daten: { name: "A" },
+      hinweise: ["Blatt „Ich“: Diese Angaben stehen mehrfach mit verschiedenen Werten, die erste gilt: „Name oder Firma“.", "Blatt „Ich“: Diese Angaben kennt der Import nicht: „Geburtstag“."],
+    });
   });
 });

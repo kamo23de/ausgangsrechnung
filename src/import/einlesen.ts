@@ -5,7 +5,7 @@ import { ohneId, type GespeicherterKunde } from "../formular/kunden.ts";
 import { findeEintrag, findeFolge, type Eintrag } from "../formular/verzeichnis.ts";
 import { LAENDER } from "../formular/laender.ts";
 import {
-  BEISPIEL_NUMMER, BLATT_KUNDEN, BLATT_POSITIONEN, BLATT_RECHNUNGEN,
+  ANGABEN_ICH, BEISPIEL_NUMMER, BLATT_ICH, BLATT_KUNDEN, BLATT_POSITIONEN, BLATT_RECHNUNGEN,
   SPALTEN_KUNDEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte,
 } from "./spalten.ts";
 
@@ -262,4 +262,63 @@ export function liesRechnungen(
     ergebnis.hinweise.push(`${stelle} hat nicht den Aufbau einer Leitweg-ID und wird als Käuferreferenz übernommen.`);
   if (!kopfzeilen.length) ergebnis.allgemein.push({ ort: BLATT_RECHNUNGEN, meldung: "Die Datei enthält keine Rechnungen." });
   return ergebnis;
+}
+
+export interface EigeneDaten {
+  /** Nur die ausgefüllten Angaben */
+  daten: Partial<Stammdaten>;
+  hinweise: string[];
+}
+
+/** Überschriften wie „Angabe“ und „Wert“ sind keine unbekannten Angaben. */
+const KOPFWOERTER = new Set(["angabe", "angaben", "feld", "bezeichnung", "wert", "inhalt", "hinweis", "meinedaten", "ich"]);
+
+/**
+ * Liest das freiwillige Blatt „Ich“. Fehlt es oder ist es leer, gibt es undefined zurück und es gelten die Daten der Webseite.
+ * Bezeichnung und Wert stehen nebeneinander, oder in einer Zeile stehen mehrere Bezeichnungen mit den Werten darunter.
+ */
+export function liesEigeneDaten(blaetter: Blatt[]): EigeneDaten | undefined {
+  const blatt = blaetter.find((b) => normiere(b.sheet) === normiere(BLATT_ICH));
+  if (!blatt) return undefined;
+  const namen = new Map<string, keyof Stammdaten>();
+  for (const [k, a] of Object.entries(ANGABEN_ICH)) for (const t of [a.titel, ...a.auch]) namen.set(normiere(t), k as keyof Stammdaten);
+  const angabe = (w: Zellwert) => namen.get(normiere(alsText(w)));
+
+  const roh = new Map<keyof Stammdaten, Zellwert>();
+  const unbekannt: string[] = [];
+  const doppelt = new Set<string>();
+  const merke = (k: keyof Stammdaten, w: Zellwert) => {
+    if (alsText(w) === "") return;
+    if (roh.has(k) && alsText(roh.get(k)) !== alsText(w)) doppelt.add(ANGABEN_ICH[k].titel);
+    else roh.set(k, w);
+  };
+  const treffer = blatt.data.map((zeile) => zeile.flatMap((w, s) => (angabe(w) ? [s] : [])));
+  // Überschriftenzeile: mehrere Bezeichnungen und rechts daneben kein Wert
+  const kopfzeile = (i: number) =>
+    (treffer[i]?.length ?? 0) > 1 && treffer[i]!.every((s) => alsText(blatt.data[i]![s + 1]) === "" || angabe(blatt.data[i]![s + 1]));
+  for (const [i, zeile] of blatt.data.entries()) {
+    if (kopfzeile(i)) {
+      for (const s of treffer[i]!) merke(angabe(zeile[s])!, blatt.data[i + 1]?.[s]);
+      continue;
+    }
+    if (kopfzeile(i - 1)) continue;
+    for (const s of treffer[i]!) merke(angabe(zeile[s])!, zeile[s + 1]);
+    // Unbekannt ist ein Text in der ersten belegten Spalte mit einem Wert daneben
+    const erste = zeile.findIndex((w) => alsText(w) !== "");
+    const text = alsText(zeile[erste]);
+    if (erste >= 0 && !treffer[i]!.length && typeof zeile[erste] === "string" && alsText(zeile[erste + 1]) !== "" && !KOPFWOERTER.has(normiere(text)))
+      unbekannt.push(text);
+  }
+  if (!roh.size) return undefined;
+
+  const daten: Partial<Stammdaten> = {};
+  for (const [k, w] of roh) daten[k] = k === "land" ? alsLand(w) : alsText(w);
+  // Als Zahl gespeicherte PLZ verlieren die führende Null.
+  if (typeof roh.get("plz") === "number" && (daten.land ?? "DE") === "DE") daten.plz = daten.plz!.padStart(5, "0");
+  if (daten.iban) daten.iban = daten.iban.replace(/\s+/g, " ").toUpperCase();
+
+  const hinweise: string[] = [];
+  if (doppelt.size) hinweise.push(`Blatt „${BLATT_ICH}“: Diese Angaben stehen mehrfach mit verschiedenen Werten, die erste gilt: ${[...doppelt].map((d) => `„${d}“`).join(", ")}.`);
+  if (unbekannt.length) hinweise.push(`Blatt „${BLATT_ICH}“: Diese Angaben kennt der Import nicht: ${unbekannt.map((u) => `„${u}“`).join(", ")}.`);
+  return { daten, hinweise };
 }

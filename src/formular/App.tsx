@@ -97,6 +97,7 @@ export function App() {
         <ExcelImport
           meineDaten={excel && meineDaten}
           stammdaten={stammdaten}
+          uebernehmeEigeneDaten={(daten) => setStammdaten((s) => ({ ...s, ...daten }))}
           pruefeMeineDaten={pruefeMeineDaten}
           kunden={kunden}
           verzeichnis={rechnungen}

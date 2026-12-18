@@ -59,3 +59,34 @@ export const SPALTEN_POSITIONEN = {
   preis: { titel: "Einzelpreis", pflicht: true, art: "geld", breite: 14, beispiel: 950 },
   betrag: { titel: "Betrag", art: "formel", breite: 13, beispiel: "" },
 } as const satisfies Record<string, Spalte>;
+
+export const BLATT_ICH = "Ich";
+
+export interface Angabe {
+  titel: string;
+  /** Weitere Bezeichnungen, unter denen die Angabe erkannt wird */
+  auch: string[];
+  hinweis: string;
+}
+
+/**
+ * Eigene Daten im Blatt „Ich“, gleiche Bezeichnungen wie unter „Meine Daten“.
+ * Das Blatt ist freiwillig. Erkannt werden Bezeichnung und Wert nebeneinander oder Überschriften mit Werten darunter.
+ */
+export const ANGABEN_ICH = {
+  name: { titel: "Name oder Firma", auch: ["Name", "Firma", "Firmenname", "Mein Name"], hinweis: "Pflicht" },
+  strasse: { titel: "Straße und Hausnummer", auch: ["Straße", "Strasse", "Adresse", "Anschrift"], hinweis: "Pflicht" },
+  plz: { titel: "PLZ", auch: ["Postleitzahl"], hinweis: "Pflicht" },
+  ort: { titel: "Ort", auch: ["Stadt", "Wohnort"], hinweis: "Pflicht" },
+  land: { titel: "Land", auch: [], hinweis: "Leer heißt Deutschland" },
+  steuernummer: { titel: "Steuernummer", auch: ["StNr", "Steuer-Nr"], hinweis: "Steuernummer oder USt-IdNr. ist Pflicht" },
+  ustIdNr: { titel: "USt-IdNr.", auch: ["UStIdNr", "USt-ID", "Umsatzsteuer-ID", "Umsatzsteuer-Identifikationsnummer"], hinweis: "" },
+  iban: { titel: "IBAN", auch: [], hinweis: "Pflicht" },
+  bic: { titel: "BIC", auch: [], hinweis: "" },
+  bank: { titel: "Bank", auch: ["Bankname", "Kreditinstitut"], hinweis: "" },
+  zahlungszielTage: { titel: "Zahlungsziel in Tagen", auch: ["Zahlungsziel"], hinweis: "Zum Beispiel 14" },
+  ansprechpartner: { titel: "Ansprechperson", auch: ["Ansprechpartner", "Ansprechpartnerin", "Kontaktperson"], hinweis: "Pflicht für XRechnung" },
+  email: { titel: "E-Mail", auch: ["Mail", "Email", "E-Mail-Adresse"], hinweis: "Pflicht für XRechnung" },
+  telefon: { titel: "Telefon", auch: ["Tel", "Telefonnummer", "Mobil", "Handy"], hinweis: "Pflicht für XRechnung" },
+  webseite: { titel: "Webseite", auch: ["Website", "Homepage", "Internet", "Web"], hinweis: "" },
+} as const satisfies Record<string, Angabe>;

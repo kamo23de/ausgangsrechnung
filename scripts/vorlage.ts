@@ -5,7 +5,7 @@ import writeXlsx from "write-excel-file/node";
 import { EINHEITEN } from "../src/kern/modell.ts";
 import { LAENDER } from "../src/formular/laender.ts";
 import {
-  BLATT_KUNDEN, BLATT_POSITIONEN, BLATT_RECHNUNGEN, SPALTEN_KUNDEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte,
+  ANGABEN_ICH, BLATT_ICH, BLATT_KUNDEN, BLATT_POSITIONEN, BLATT_RECHNUNGEN, SPALTEN_KUNDEN, SPALTEN_POSITIONEN, SPALTEN_RECHNUNGEN, type Spalte,
 } from "../src/import/spalten.ts";
 
 const ZEILEN = { kunden: 300, rechnungen: 1000, positionen: 3000 };
@@ -77,10 +77,11 @@ const anleitung = [
   absatz("Erzeugt ZUGFeRD-Rechnungen für Kleinunternehmer nach § 19 UStG, ohne Umsatzsteuer."),
   absatz(""),
   absatz("So füllst du die Vorlage aus", { fontWeight: "bold", fontSize: 13 }),
-  absatz(`1. Blatt „${BLATT_KUNDEN}“: eine Zeile je Kunde mit einer eindeutigen Kundennummer.`),
-  absatz(`2. Blatt „${BLATT_RECHNUNGEN}“: eine Zeile je Rechnung. Vom Kunden trägst du nur die Kundennummer ein, der Name erscheint von selbst.`),
-  absatz(`3. Blatt „${BLATT_POSITIONEN}“: eine Zeile je Position. Die Rechnungsnummer verbindet sie mit der Rechnung.`),
-  absatz("4. Datei speichern und auf der Webseite unter „Excel-Import“ auswählen."),
+  absatz(`1. Blatt „${BLATT_ICH}“, freiwillig: deine eigenen Daten. Beim Import kommen die ausgefüllten Angaben in „Meine Daten“ auf der Webseite. Bleibt das Blatt leer, gelten die Daten der Webseite.`),
+  absatz(`2. Blatt „${BLATT_KUNDEN}“: eine Zeile je Kunde mit einer eindeutigen Kundennummer.`),
+  absatz(`3. Blatt „${BLATT_RECHNUNGEN}“: eine Zeile je Rechnung. Vom Kunden trägst du nur die Kundennummer ein, der Name erscheint von selbst.`),
+  absatz(`4. Blatt „${BLATT_POSITIONEN}“: eine Zeile je Position. Die Rechnungsnummer verbindet sie mit der Rechnung.`),
+  absatz("5. Datei speichern und auf der Webseite unter „Excel-Import“ auswählen."),
   absatz(""),
   absatz("Gut zu wissen", { fontWeight: "bold", fontSize: 13 }),
   absatz("Spalten mit * sind Pflicht. Graue Spalten rechnen von selbst, dort bitte nichts eintragen."),
@@ -93,9 +94,20 @@ const anleitung = [
   absatz("Storno: Lösche oder ändere eine verschickte Rechnung nicht. Lege eine neue Zeile mit eigener Rechnungsnummer und Datum an und trage unter „Storno zu“ die Nummer der fehlerhaften Rechnung ein. Mehr ist nicht nötig, „Freitext“ kann den Grund nennen. Die Summe wird negativ."),
   absatz("Korrektur: Stelle nach dem Storno eine vollständige neue Rechnung mit eigener Nummer und eigenen Positionen aus. Unter „Ersetzt Rechnung“ steht die Nummer der stornierten Rechnung."),
   absatz("„Lieferantennummer“ im Kundenblatt ist die Nummer, unter der dich der Kunde führt. Manche Behörden verlangen sie."),
-  absatz("Deine eigenen Daten wie Anschrift, Steuernummer und IBAN stehen nicht hier, sondern auf der Webseite unter „Meine Daten“."),
   absatz(`Die Formeln reichen für ${ZEILEN.kunden} Kunden, ${ZEILEN.rechnungen} Rechnungen und ${ZEILEN.positionen} Positionen. Weitere Zeilen werden trotzdem eingelesen.`),
 ];
+const ich = [
+  ["Angabe", "Wert", "Hinweis"].map((value) => ({
+    value, type: String, fontWeight: "bold", textColor: "#FFFFFF", backgroundColor: GRUEN, height: 24, alignVertical: "center",
+  })),
+  ...Object.values(ANGABEN_ICH).map((a) => [
+    { value: a.titel, type: String },
+    { type: String, format: "@" },
+    a.hinweis ? { value: a.hinweis, type: String, fontStyle: "italic", textColor: "#6B7371" } : null,
+  ]),
+];
+const landZeile = Object.keys(ANGABEN_ICH).indexOf("land") + 2;
+
 const listen = [
   [{ value: "Einheiten", type: String, fontWeight: "bold" }, { value: "Länder", type: String, fontWeight: "bold" }],
   ...LAENDER.map(([, land], i) => [einheiten[i] ? { value: einheiten[i], type: String } : null, { value: land, type: String }]),
@@ -105,6 +117,7 @@ const breiten = (spalten: Record<string, Spalte>) => Object.values(spalten).map(
 const datei = await writeXlsx(
   [
     { sheet: "Anleitung", data: anleitung, columns: [{ width: 100 }], showGridLines: false },
+    { sheet: BLATT_ICH, data: ich, columns: [{ width: 26 }, { width: 36 }, { width: 40 }], stickyRowsCount: 1 },
     { sheet: BLATT_KUNDEN, data: kunden, columns: breiten(SPALTEN_KUNDEN), stickyRowsCount: 1, stickyColumnsCount: 1, orientation: "landscape" },
     { sheet: BLATT_RECHNUNGEN, data: rechnungen, columns: breiten(SPALTEN_RECHNUNGEN), stickyRowsCount: 1, stickyColumnsCount: 1, orientation: "landscape" },
     { sheet: BLATT_POSITIONEN, data: positionen, columns: breiten(SPALTEN_POSITIONEN), stickyRowsCount: 1, stickyColumnsCount: 1, orientation: "landscape" },
@@ -120,9 +133,12 @@ const liste = (bereich: string, quelle: string, text: string) => regel('type="li
 const bereich = (s: string, zeilen: number) => `${s}2:${s}${zeilen + 1}`;
 const pruefungen: Record<string, string[]> = {
   "xl/worksheets/sheet2.xml": [
-    liste(bereich(k("land"), ZEILEN.kunden), `Listen!$B$2:$B$${LAENDER.length + 1}`, "Bitte ein Land aus der Liste wählen."),
+    liste(`B${landZeile}`, `Listen!$B$2:$B$${LAENDER.length + 1}`, "Bitte ein Land aus der Liste wählen oder leer lassen."),
   ],
   "xl/worksheets/sheet3.xml": [
+    liste(bereich(k("land"), ZEILEN.kunden), `Listen!$B$2:$B$${LAENDER.length + 1}`, "Bitte ein Land aus der Liste wählen."),
+  ],
+  "xl/worksheets/sheet4.xml": [
     regel(
       'type="date" operator="greaterThan"',
       (["datum", "leistungVon", "leistungBis", "faelligAm"] as const).map((k) => bereich(r(k), ZEILEN.rechnungen)).join(" "),
@@ -135,7 +151,7 @@ const pruefungen: Record<string, string[]> = {
       "Unbekannte Kundennummer", `Diese Kundennummer steht nicht im Blatt „${BLATT_KUNDEN}“.`,
     ),
   ],
-  "xl/worksheets/sheet4.xml": [
+  "xl/worksheets/sheet5.xml": [
     liste(bereich(p("einheit"), ZEILEN.positionen), `Listen!$A$2:$A$${einheiten.length + 1}`, "Bitte eine Einheit aus der Liste wählen."),
     regel('type="decimal" operator="greaterThan"', bereich(p("menge"), ZEILEN.positionen), "<formula1>0</formula1>", "Keine Zahl", "Die Menge muss eine Zahl größer als 0 sein."),
     regel('type="decimal" operator="greaterThanOrEqual"', bereich(p("preis"), ZEILEN.positionen), "<formula1>0</formula1>", "Kein Betrag", "Bitte einen Betrag in Euro eingeben, z. B. 85,50."),

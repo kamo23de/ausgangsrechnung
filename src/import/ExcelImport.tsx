@@ -8,12 +8,15 @@ import type { Stammdaten } from "../formular/entwurf.ts";
 import type { GespeicherterKunde } from "../formular/kunden.ts";
 import { findeEintrag, findeKonflikt, type Eintrag } from "../formular/verzeichnis.ts";
 import { alsDatei, erzeugeInhalt, erzeugeVorschau, ladeEinmaligHerunter, type FertigeDatei } from "../formular/pdf.ts";
-import { liesRechnungen, type Blatt, type ImportierteRechnung, type Importfehler } from "./einlesen.ts";
+import { liesEigeneDaten, liesRechnungen, type Blatt, type ImportierteRechnung, type Importfehler } from "./einlesen.ts";
 import { packeZip } from "./zip.ts";
+import { ANGABEN_ICH, BLATT_ICH } from "./spalten.ts";
 
 interface Props {
   meineDaten: ComponentChildren;
   stammdaten: Stammdaten;
+  /** Übernimmt ausgefüllte Angaben aus dem Blatt „Ich“ in „Meine Daten“. */
+  uebernehmeEigeneDaten: (daten: Partial<Stammdaten>) => void;
   /** Öffnet und markiert „Meine Daten“, wenn dort etwas fehlt, und meldet dann false. */
   pruefeMeineDaten: (fuer: Rechnung[]) => boolean;
   kunden: GespeicherterKunde[];
@@ -38,13 +41,14 @@ const ALLE = "alle";
 /** Jahr des Rechnungsdatums oder "", wenn das Datum nicht lesbar ist */
 const jahrVon = (r: Rechnung) => (istDatum(r.datum) ? r.datum.slice(0, 4) : "");
 
-export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, verzeichnis, bestaetigeNummern, trageEin, zeigeVorschau }: Props) {
+export function ExcelImport({ meineDaten, stammdaten, uebernehmeEigeneDaten, pruefeMeineDaten, kunden, verzeichnis, bestaetigeNummern, trageEin, zeigeVorschau }: Props) {
   const [datei, setDatei] = useState<{ name: string; blaetter: Blatt[] }>();
   const [jahrWahl, setJahrWahl] = useState("");
   const [auchErzeugte, setAuchErzeugte] = useState(false);
   const [arbeitet, setArbeitet] = useState(false);
   const [meldung, setMeldung] = useState("");
   const [misslungen, setMisslungen] = useState<Importfehler[]>([]);
+  const [eigeneHinweise, setEigeneHinweise] = useState<string[]>([]);
 
   const ergebnis = useMemo(() => datei && liesRechnungen(datei.blaetter, stammdaten, kunden, verzeichnis), [datei, stammdaten, kunden, verzeichnis]);
   const jahre = [...new Set(ergebnis?.rechnungen.map((r) => jahrVon(r.rechnung)).filter(Boolean))].sort().reverse();
@@ -66,11 +70,28 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
     setMisslungen([]);
     try {
       const { default: readXlsx } = await import("read-excel-file/universal");
-      setDatei({ name: auswahl.name, blaetter: (await readXlsx(auswahl)) as Blatt[] });
+      const blaetter = (await readXlsx(auswahl)) as Blatt[];
+      setEigeneHinweise(uebernimm(blaetter));
+      setDatei({ name: auswahl.name, blaetter });
     } catch {
       setDatei(undefined);
+      setEigeneHinweise([]);
       setMeldung(`„${auswahl.name}“ konnte nicht gelesen werden. Bitte eine Excel-Datei im Format .xlsx wählen.`);
     }
+  }
+
+  /** Übernimmt das Blatt „Ich“, wenn es ausgefüllt ist, und meldet, was sich geändert hat. */
+  function uebernimm(blaetter: Blatt[]): string[] {
+    const eigene = liesEigeneDaten(blaetter);
+    if (!eigene) return [];
+    const geaendert = (Object.keys(eigene.daten) as (keyof Stammdaten)[]).filter((k) => eigene.daten[k] !== stammdaten[k]);
+    if (geaendert.length) uebernehmeEigeneDaten(eigene.daten);
+    return [
+      geaendert.length
+        ? `Aus dem Blatt „${BLATT_ICH}“ in „Meine Daten“ übernommen: ${geaendert.map((k) => ANGABEN_ICH[k].titel).join(", ")}.`
+        : `„Meine Daten“ stimmen mit dem Blatt „${BLATT_ICH}“ überein.`,
+      ...eigene.hinweise,
+    ];
   }
 
   async function vorschau(r: ImportierteRechnung) {
@@ -142,7 +163,7 @@ export function ExcelImport({ meineDaten, stammdaten, pruefeMeineDaten, kunden, 
         {ergebnis && (
           <section class="karte">
             <h2>Gefundene Rechnungen</h2>
-            {ergebnis.hinweise.map((h) => <p key={h} class="hinweis">{h}</p>)}
+            {[...eigeneHinweise, ...ergebnis.hinweise].map((h) => <p key={h} class="hinweis">{h}</p>)}
             {ergebnis.allgemein.length > 0 && <Fehlerliste fehler={ergebnis.allgemein} />}
             {jahre.length > 0 && (
               <div class="auswahl">

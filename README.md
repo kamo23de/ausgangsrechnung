@@ -52,6 +52,7 @@ und nicht Teil der ausgelieferten Webseite.
 - **XRechnung:** Hat ein Kunde eine Leitweg-ID (BT-10), entsteht statt der ZUGFeRD-PDF eine XRechnung 3.0 als CII-XML. Die PDF-Vorschau dient dann nur der Kontrolle.
 - **Storno:** Eine Stornorechnung (Belegart 384) hebt die ursprüngliche Rechnung vollständig auf, mit negativen Mengen, eigener Nummer und Bezug (BG-3). Danach folgt eine neue, korrigierte Rechnung. Teilstornos gibt es nicht.
 - **Lieferantennummer:** Sie gehört zum Kunden und steht in BT-29.
+- **Eigene Daten aus Excel:** Das freiwillige Blatt „Ich“ überschreibt beim Import die ausgefüllten Angaben unter „Meine Daten“. Leere Angaben und ein leeres Blatt ändern nichts. Erkannt werden Bezeichnung und Wert nebeneinander oder Überschriften mit Werten darunter.
 - **Excel-Kunden:** Das Blatt „Kunden“ ist über die Kundennummer verbunden. Fehlt eine Nummer dort, gilt die im Browser gespeicherte Kundenliste.
 - **Excel-Import:** Fehlerhafte Rechnungen werden mit Blatt und Zeile gemeldet und ausgelassen, gültige trotzdem erzeugt.
   Fehlt die Anschrift, gilt die eines gleichnamigen Kunden aus einer früheren Zeile.
